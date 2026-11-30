@@ -76,6 +76,7 @@
 #include <WiFi.h>
 #include <esp_now.h>
 #include <esp_wifi.h>
+#include "link_logic.h"
 
 #define DATA_PIN      D10
 
@@ -193,24 +194,39 @@ static bool linkReplied = false;
 // the `trk end` confirmation was lost among the acks they provoked.
 static void linkQuiet() { linkReplied = true; }
 
+// Never more than MAX_LINE bytes. Only `ack <line>` can reach that (4 bytes on
+// top of a full line), and losing its tail is harmless. The longest `st` works
+// out at about 219 bytes, so `trk=` and `clip=` at its end are safe. If `st`
+// grows, check it again: the box reads those before a show.
 static void linkSend(const String& s) {
   if (!linkUp) return;
-  esp_now_send(PEER_BRIDGE, (const uint8_t*)s.c_str(), s.length());
+  size_t n = s.length();
+  if (n > (size_t)barlink::MAX_LINE) n = barlink::MAX_LINE;
+  esp_now_send(PEER_BRIDGE, (const uint8_t*)s.c_str(), n);
   linkReplied = true;
 }
 
 // The radio callback runs in WiFi task context, so it must not touch FastLED or
 // block. Copy the line out and let loop() act on it.
 static volatile bool  rxPending = false;
-static char           rxBuf[250];
-static volatile int   rxLen = 0;
+static char           rxBuf[barlink::MAX_LINE + 1];
 
+// Packets not taken, by reason. `show` prints them. Written only by the callback.
+static volatile uint32_t rxNotBridge = 0, rxBadLength = 0, rxBusy = 0;
+
+// ONLY OUR BRIDGE IS OBEYED, and that is checked before the one-line buffer is
+// touched. ESP-NOW hands us any unencrypted packet on the channel, broadcasts
+// included, so without this a servo board announcing itself with `hello` would
+// be acked as a command and could cost us a cue. See link_logic.h.
 static void onRecv(const esp_now_recv_info_t* info, const uint8_t* data, int len) {
-  if (rxPending) return;                       // drop rather than tear a line
-  if (len > (int)sizeof(rxBuf) - 1) len = sizeof(rxBuf) - 1;
+  switch (barlink::judge(info->src_addr, PEER_BRIDGE, len, rxPending)) {
+    case barlink::RX_NOT_BRIDGE: rxNotBridge = rxNotBridge + 1; return;
+    case barlink::RX_BAD_LENGTH: rxBadLength = rxBadLength + 1; return;
+    case barlink::RX_BUSY:       rxBusy = rxBusy + 1;           return;  // drop rather than tear a line
+    case barlink::RX_TAKE:       break;
+  }
   memcpy(rxBuf, data, len);
   rxBuf[len] = 0;
-  rxLen = len;
   rxPending = true;
 }
 
@@ -1061,6 +1077,10 @@ static void showParams() {
   Serial.print(F("density       ")); Serial.print(P.ledsPerM);
   Serial.println(F(" LED/m"));
   Serial.print(F("env (live)    ")); Serial.println(env, 3);
+  Serial.print(F("rx refused    ")); Serial.print(rxNotBridge);
+  Serial.print(F(" not from the bridge, ")); Serial.print(rxBadLength);
+  Serial.print(F(" bad length, ")); Serial.print(rxBusy);
+  Serial.println(F(" while busy"));
 }
 
 static bool setParam(const String& k, float v) {
