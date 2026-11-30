@@ -1,6 +1,8 @@
 # Bridge review: standalone board design
 
-Date: 2026-11-30. **Status: review only. Nothing is built or flashed.** Reviewed: the SFX Box repo's
+Date: 2026-11-30. **Status: the SFX Box and Servo-Sensor-board sessions agree with this review. Their follow-up
+points are in §6 and included below. Nothing is built or flashed.** The SFX Box design is the current version (§8b and
+§8c, at `30e9aa4`). This page has the bridge details. Originally reviewed: the SFX Box repo's
 `sfx-box-standalone-board-design.md` at `6f658d0`, with the Servo-Sensor-board repo's
 `docs/10-standalone-review.md` at `bfb7022`. "§" numbers are sections of the design.
 
@@ -76,7 +78,7 @@ Existing commands and their output stay the same. IDs are lower case. In the rep
   for the Yeti's MAC. A name already used by another MAC is refused. The bridge also refuses all-zero, broadcast and
   multicast MACs, and its own.
 - **A new board:** `new> <mac> hello dev=jaw id=... alias=... v=2`, with the MAC taken from the packet. The bridge
-  passes it on only if it matches that format and its ID matches the MAC. Each MAC is limited to one line every 10 s,
+  passes it on only if it matches that format and its ID is the short or full-MAC form of that MAC. Each MAC is limited to one line every 10 s,
   with a fixed-size list of recent MACs and an overall limit.
 - **Anything else from an unknown MAC:** `new> <mac> other`, without its text. Each MAC is limited to one line every
   30 s, under the same overall limit. This also shows a paired board that the bridge has lost, when it next sends
@@ -84,11 +86,12 @@ Existing commands and their output stay the same. IDs are lower case. In the rep
 - **A known board that sends `hello`** keeps its own tag (`ss5fb428> hello ...`). It has lost its pairing, so the box
   should offer to pair it again. **The box must not pair it automatically.**
 
-**Adding a board:** `.peer add`, wait for `peer ok`, send `@<id> pair`, then wait for the **board's** `<id>> paired ...`.
-`-> ok` only means the radio delivered the line. If no reply comes, send `pair` again before dropping the board: it
-may have paired and only its reply was lost. Repeating `pair` from the same bridge must be safe.
+**Adding a board:** `.peer add`, wait for `peer ok`, send `@<id> pair <id>`, then wait for the **board's**
+`<id>> paired ...`. `-> ok` only means the radio delivered the line. If no reply comes, send `pair <id>` again before dropping the board: it
+may have paired and only its reply was lost. Repeating `pair <id>` from the same bridge must be safe.
 
-**Removing a board:** send `unpair`, wait for the board's reply, then send `.peer drop`. A board that is off can still
+**Removing a board:** send `unpair`, wait for the board's reply **or** an `<id>> hello` received after `unpair` was sent, then
+send `.peer drop`. If the reply is lost, the board ignores another `unpair`, so its `hello` is the only confirmation. A board that is off can still
 be dropped, but it stays paired to this bridge. It can be added again later.
 
 **Keeping the lists in step:** after every connection, the box compares `.peer list` with its own records. It adds
@@ -112,18 +115,23 @@ outside shows. The bridge saves its list to flash only when it changes.
    except the bar, keeping the current start of each message.
 6. **Boards that are off can delay the others.** Only one send runs at a time, so each failed send holds up the rest,
    for up to 200 ms if no result arrives. All boards also share 16 queue slots.
-   - **Box:** don't send regular `hold`, `pos` or status lines to a board known to be off. Check it occasionally
-     instead, and spread the `hold` lines out.
+   - **Box:** don't send regular `boxhold`, `pos` or status lines to a board known to be off. Check it occasionally
+     instead, and spread the `boxhold` lines out.
    - **Bridge:** limit each board's share of the queue, so one can't fill it. **Measure cue delay with one board off**
      before adding cue priority. Do this before a two-prop conversation (§9a).
 7. **Incoming size:** ESP-NOW v2 on this core can carry up to 1,470 bytes. Reject and count packets over 250 bytes
    instead of cutting them short. Boards should keep their lines to 240 bytes.
-8. **Phase C2 needs a small bridge change.** Only `trk` lines always keep the 60 ms gap. The show-file transfer must be
-   added to `isBulk()`, or `.gap` could shorten its gap. Choose its command name first; `show` is already taken.
+8. **Phase C2 needs a small bridge change.** Only `trk` lines always keep the 60 ms gap. The show-file transfer,
+   `xfer`, must be added to `isBulk()`, or `.gap` could shorten its gap.
 
-Other new commands, such as `hold`, `loop`, `play`, `run` and `wifi`, need no bridge changes if they fit in 240 bytes.
+Other new commands, such as `boxhold`, `loop`, `play`, `run` and `wifi`, need no bridge changes if they fit in 240 bytes.
 
-## 4. Pairing: decisions needed (open question 3)
+## 4. Pairing (open question 3)
+
+**The user's decisions, 2026-11-30, recorded by the SFX Box session (design §10.3):** v1 pairing only needs to prevent
+mistakes, and a dead bridge is replaced by copying its radio MAC. **Copying the MAC hasn't been tested. Test it during
+phase 0 before relying on it.** Unpairing over USB is still the fallback for the servo boards. If copying doesn't
+work, the bar needs reflashing with the new bridge's MAC. The notes below explain the choices.
 
 - **Checking the MAC prevents mistakes, not attacks.** A MAC can be faked, and these packets aren't encrypted. An
   unpaired board also accepts the first bridge that sends `pair`. Don't call this secure. **Proposal:** use it for v1,
@@ -132,9 +140,10 @@ Other new commands, such as `hold`, `loop`, `play`, `run` and `wifi`, need no br
 - **If the bridge's XIAO dies, every paired board refuses its replacement.** The bar's bridge MAC is compiled in too.
   Each board needs a way to unpair **without its old bridge**: USB for all of them, plus the S3's own page. Rev A has
   no setup button.
-  - **Possible shortcut, not tested:** the new bridge uses the old one's radio MAC (`esp_wifi_set_mac`), so no board
+  - **Chosen, but not tested:** the new bridge uses the old one's radio MAC (`esp_wifi_set_mac`), so no board
     needs changing. The box's `BRIDGE_MAC` must still change, because it finds the bridge by its USB serial number.
-    Never run both bridges with the same MAC.
+    Never run both bridges with the same MAC. The new bridge
+    starts without the old one's saved boards, so the box adds them again from its records.
 
 ## 5. Order for phase 0
 
@@ -150,3 +159,21 @@ Other new commands, such as `hold`, `loop`, `play`, `run` and `wifi`, need no br
 and undoing it; dropping a peer with lines queued or a send in progress; reusing an entry; newlines and fake tags;
 too many unknown MACs; the longest line with the longest ID; a full USB buffer; and late send results.
 Then compile it for the C3 and test it on the real bridge, because the fake radio can't check timing or the WiFi task.
+
+## 6. Follow-up, 2026-11-30
+
+From the Servo-Sensor-board session (its review §7, `f42e565`); all fine for the bridge:
+
+1. **`pair <id>`:** the board accepts only its own short or full-MAC ID. `hello` can use either. If the same bridge
+   later sends the other valid ID, the board should switch to it. Otherwise, the bridge and board could end up using
+   different IDs after a rename.
+2. **Lost `unpair` reply:** a later `hello` also confirms it. This works because a paired board never sends `hello`,
+   and the bridge passes on a known board's `hello` under its own tag. A `hello` received before `unpair` was sent
+   doesn't count.
+3. **`boxhold on|off` replaces `hold on|off`.** Today's `jaw.ino` would read `hold on` as 0° and move Servo 1 to its
+   low limit.
+4. **Long replies from the bar:** `bar.ino` builds automatic acks the same way. The bridge sends at most 240
+   characters, so the longest ack is 244. That still fits ESP-NOW's 250, so nothing fails today, but it's over the new
+   240-byte limit. Limit the bar's replies to 240 bytes, and have it refuse received packets over 240 bytes. Do both
+   in the phase 0 sender-check update.
+5. **`xfer`** is the C2 transfer command. It will be added to `isBulk()` in C2.
