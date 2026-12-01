@@ -278,3 +278,10 @@ Yeti later, at a time agreed with the user. It asked for these rules:
   saved only if it was read right after `saved params`, with no changes in between. Never send `save` just to make a
   backup.
 - **The unknown-board test comes after that deploy,** so the box's new logs can record it.
+
+**Where it stopped, 2026-11-30** (box details reported by its session): the box's part is deployed and checked (SFX Box
+`22ce4f1` and `2fefbb8`), with the Yeti still `jaw` on the bridge. The box shows its records as matching the bridge's
+list. Its ID in the box's records is `ss5fb428`, and the user has named it "Yeti". Adding boards is still off on the
+server. **Next, in order:** the unknown-board test (`firmware/README.md`, "Testing with a stranger"; the spare C3 hasn't
+been flashed), then the user decides whether to turn on adding boards. The Yeti's rename needs a separate time, agreed
+with everyone. Merge `claude/stranger-test` after the test passes. If it fails, ask the user first.
