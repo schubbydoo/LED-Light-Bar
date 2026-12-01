@@ -94,9 +94,11 @@ may have paired and only its reply was lost. Repeating `pair <id>` from the same
 send `.peer drop`. If the reply is lost, the board ignores another `unpair`, so its `hello` is the only confirmation. A board that is off can still
 be dropped, but it stays paired to this bridge. It can be added again later.
 
-**Keeping the lists in step:** after every connection, the box compares `.peer list` with its own records. It adds
-missing boards but **asks before dropping** extra ones, so an old snapshot can't silently disconnect a board. Do this
-outside shows. The bridge saves its list to flash only when it changes.
+**Keeping the lists in step:** after every connection, the box compares a complete `.peer list` with its own records,
+**matching boards by MAC**. `.peer add` renames a MAC that is already listed. So the box adds a board by itself only if
+**both its MAC and its ID are missing** from the list. If either is there with a different partner, it shows the
+mismatch and changes nothing. Otherwise, a record saying `ss5fb428` would rename the Yeti before the agreed time. It
+**asks before dropping** extra boards, so an old snapshot can't silently disconnect one. Do this outside shows. The bridge saves its list to flash only when it changes.
 
 ## 3. Other bridge changes for phase 0
 
@@ -258,3 +260,21 @@ these checks.
 
 **Not checked yet:** a real unknown board, including whether the bar ignores one; renaming the Yeti and back; a board
 that is off; cue delay; a missing send report; copying the bridge's radio MAC.
+
+## 9. Before the box's part of phase 0, 2026-11-30
+
+This session agreed to the SFX Box session's plan: build it, deploy it with the Yeti still called `jaw`, and rename the
+Yeti later, at a time agreed with the user. It asked for these rules:
+
+- **The box's records keep each board's current bridge ID,** and the lists are compared as in §2. Only the agreed
+  rename and its undo may change the Yeti's ID on the bridge.
+- **If a reply is missing, read the list again** before retrying or undoing, because the change may have worked.
+- **The rename must survive a power cut.** "Rename in progress" and the snapshot are saved before `.peer add`. If that
+  record is there at startup, the box shows both sides and asks whether to finish or undo. Until that's settled, it
+  blocks new shows and sends to the Yeti.
+- **Adding, pairing and unpairing boards stay off, on the server too,** until the unknown-board test passes and the
+  user turns them on. `strangertest` sends a valid `hello` but can't be paired, so it must never be added.
+- **`show` is not a backup of what's saved.** It reports the settings in use, which may be unsaved. A copy counts as
+  saved only if it was read right after `saved params`, with no changes in between. Never send `save` just to make a
+  backup.
+- **The unknown-board test comes after that deploy,** so the box's new logs can record it.
