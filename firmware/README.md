@@ -175,8 +175,10 @@ During the 60 s, in another:
 
 - **Noise:** the bar and the Yeti must answer every time. The bridge can hold 16 received packets at once, so
   `received: lost` should stay 0.
-- **Flood:** while it runs, use the app to load a track on the bar, then on the Yeti, then play a greeting. Start
-  another flood if it ends first. Both loads must say `trk ok`, and the light must follow the voice. `hello`
+- **Flood:** before it starts, open the show, so the tracks are loaded, then **stop the show**. Start the flood, then
+  **open the show again**: closing it makes the app send both tracks again, even if the boards already have them. Then
+  play a greeting. Start another flood if it ends first. In the app's log, both loads must end in `— loaded`
+  (`already loaded` means nothing was sent, so it doesn't count). The light must follow the voice. `hello`
   broadcasts are never confirmed, so run `hello` in part 1 first, to show that they get through.
 
 A flood also uses up radio time, so a late or lost message doesn't prove that the sender check failed. Run it again
