@@ -177,3 +177,43 @@ From the Servo-Sensor-board session (its review §7, `f42e565`); all fine for th
    240-byte limit. Limit the bar's replies to 240 bytes, and have it refuse received packets over 240 bytes. Do both
    in the phase 0 sender-check update.
 5. **`xfer`** is the C2 transfer command. It will be added to `isBulk()` in C2.
+
+## 7. Built, 2026-11-30 (not flashed)
+
+The bridge follows §1 to §3. It has been tested on a PC and compiled for the C3 (72 % of program space), but **never
+run on a board.** How it differs from the plan above:
+
+1. **USB output (§3.3): it does not check for room first.** In core 3.3.11, `write()` is also what restarts stalled
+   output, so skipping it could silence the bridge for good. Each line is one `write()` instead. While a host is
+   connected and the timeout is 0, a write that fits the buffer is queued whole or not at all, and lost lines are
+   counted. Only `.peer list` waits for room. It reads no more input until it finishes, and gives up after 500 ms
+   without progress.
+2. **Queue:** 24 lines in total, and at most 16 for each prop. The bar can still queue 16, as before.
+3. **`xfer` is already in `isBulk()`,** so phase C2 won't need a new bridge. No board uses it yet.
+4. **Two extra rules for `.peer`:** `new` is also a reserved ID, because `new>` is the tag for unknown boards. A
+   badly formed command gets `-> peer err usage ...`.
+5. **Unknown boards, in total:** at most 8 `hello` lines and 4 `other` lines in 10 s. They are counted separately, so
+   a flood of `other` can't hide a `hello`.
+6. **Control characters inside a line from the host are refused:** `-> control character in line, not sent`, plus
+   ` @<id>` for any prop except the bar. The check comes before trimming, so a zero byte can't cut a line short.
+7. **If a drop deletes queued lines,** `-> <n> queued line(s) deleted @<id>` comes just before `-> peer ok drop <id>`.
+8. **A missing send report** makes that prop wait up to 300 ms for it. Then ESP-NOW is restarted, and the bridge says
+   `-> ESP-NOW restarted`. If ESP-NOW fails to start, it tries again every 2 s.
+9. **An older bug is fixed.** A prop that had been sent nothing for about 25 days looked as if it was still in its
+   gap, and could be blocked until about day 50.
+10. **A saved list that can't be read** is not overwritten. The bridge starts with the bar and `jaw`, and says so at
+    boot and in `.stats`, until a `.peer` command saves a new list.
+
+**Not built:** copying a dead bridge's radio MAC (§4). **Not measured:** cue delay with one board off (§3.6).
+
+**Check on the real bridge, with today's box software, before anything is renamed:**
+1. Before flashing, record `st` from the bar and `caps` from the Yeti, through the box.
+2. Flash it, app only. The box's connection to the bridge has to be closed first and opened again afterwards.
+3. Check that `st` from the bar and `caps` from the Yeti still work, with **`-> ok` after each line**. If every send
+   says `NO SEND CALLBACK`, the send reports aren't being matched, so go back to 4dff6ef.
+4. Run `.ver`, `.peer list` and `.stats` through the box: expect 2 peers and a saved list, with nothing lost and no
+   restarts.
+5. Push a track to the bar and to the Yeti, then run a greeting and a Yeti line. Check both Yeti sensors.
+6. Turn the Yeti off and send it a line: expect `-> DELIVERY FAILED @jaw`. Check that the bar still answers, and
+   measure the cue delay. Turn the Yeti back on.
+7. Restart the bridge, then check `.peer list` again.
