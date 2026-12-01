@@ -245,5 +245,16 @@ these checks.
   proves nothing. A made-up board was added instead: it was still listed after one restart. Once dropped, it was
   still gone after another. Adding it twice was accepted, and `.peer drop bar` was refused.
 
-**Not checked yet:** the box's own software with this bridge (tracks, cues and sensors); a real unknown board;
-renaming the Yeti and back; a board that is off; cue delay; a missing send report; copying the bridge's radio MAC.
+**Passed with the SFX Box's current app** (checked by its session, with the user watching):
+- The bar's `st` and the Yeti's `caps` were the same as before the flash.
+- A track loaded on each: clip 54387 (990 frames) on the bar and clip 31319 (980 frames) on the Yeti. The Yeti's next
+  track loaded after its line (clip 19865, 640 frames).
+- The bar's greeting was cued, and the light followed the voice. The Yeti's line was cued, and its mouth moved.
+- Both Yeti sensors were logged as active and then clear, and they triggered the visit. The Hardware page's live
+  display wasn't confirmed separately.
+- There were no failed asks and no new undervoltage warnings. **This doesn't rule out messages such as
+  `-> ESP-NOW restarted` or `new> ...`:** the box doesn't log bridge lines that nothing asked for. Its session has been
+  asked to log them in phase 0.
+
+**Not checked yet:** a real unknown board, including whether the bar ignores one; renaming the Yeti and back; a board
+that is off; cue delay; a missing send report; copying the bridge's radio MAC.

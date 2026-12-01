@@ -10,7 +10,7 @@ Two sketches, two ends of one radio link, versioned together — see the note in
 | `pixelcheck/` | Whole-strip primaries and fixed markers, held. For when `bringup` raises a question about one pixel or one channel — it removes motion from the answer. |
 | `bar/` | The light bar — the ambience renderer. **Tunable live over serial.** **Flashed 2026-11-30 (584f2f4); settings and track unchanged over USB. With today's bridge, status, a setting change, a track push and a cued greeting all worked over the radio, and the Yeti still works. Not yet tested: refusing another sender on real hardware.** It only accepts packets from its own bridge, and limits lines to 240 bytes both ways (`link_logic.h`, tested by `bar/test/run.sh`). `show` counts the packets it refuses. |
 | `jaw/`, `jawcheck/` | **Moved to [Servo-Sensor-board](https://github.com/schubbydoo/Servo-Sensor-board)** (2026-11-26): the servo/sensor remote's firmware. `flash.sh`, `send.sh` and `monitor.sh` here still know the `jaw` target's MAC; that repo has its own copies. |
-| `bridge/` | The SFX Box's radio — serial ⇄ ESP-NOW, to one or more props. **Working for the bar and the servo board.** **v2 flashed 2026-11-30 (f6068f1):** boards added and dropped at runtime, unknown boards kept apart. Direct checks passed; the checks through the SFX Box app are still to do. See below. The version before it was 4dff6ef. |
+| `bridge/` | The SFX Box's radio — serial ⇄ ESP-NOW, to one or more props. **Working for the bar and the servo board.** **v2 flashed 2026-11-30 (f6068f1):** boards added and dropped at runtime, unknown boards kept apart. It passed its direct checks, and the bar and the Yeti both work through the SFX Box's current app. See below. The version before it was 4dff6ef. |
 
 ---
 
