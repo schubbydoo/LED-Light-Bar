@@ -206,14 +206,28 @@ run on a board.** How it differs from the plan above:
 
 **Not built:** copying a dead bridge's radio MAC (§4). **Not measured:** cue delay with one board off (§3.6).
 
-**Check on the real bridge, with today's box software, before anything is renamed:**
-1. Before flashing, record `st` from the bar and `caps` from the Yeti, through the box.
-2. Flash it, app only. The box's connection to the bridge has to be closed first and opened again afterwards.
-3. Check that `st` from the bar and `caps` from the Yeti still work, with **`-> ok` after each line**. If every send
-   says `NO SEND CALLBACK`, the send reports aren't being matched, so go back to 4dff6ef.
-4. Run `.ver`, `.peer list` and `.stats` through the box: expect 2 peers and a saved list, with nothing lost and no
-   restarts.
-5. Push a track to the bar and to the Yeti, then run a greeting and a Yeti line. Check both Yeti sensors.
-6. Turn the Yeti off and send it a line: expect `-> DELIVERY FAILED @jaw`. Check that the bar still answers, and
-   measure the cue delay. Turn the Yeti back on.
-7. Restart the bridge, then check `.peer list` again.
+**Flashing it, and what to check** (agreed with the SFX Box session). Do this with no show running and after the
+user approves it. Nothing is renamed, and **`full` is never used**:
+
+1. **The SFX Box session** records the bar's `st` and the Yeti's `caps` through the app, and checks for new
+   undervoltage warnings. Then it stops `sfx-box`, checks that nothing else has the bridge's port open, and says the
+   port is free. The app has no other way to release the port.
+2. **This session** flashes the bridge (app only). **The service stays stopped**, so `send.sh` can safely open the port:
+
+   ```bash
+   ./flash.sh bridge bridge
+   ./send.sh bridge .ver ".peer list" .stats st "@jaw caps" .stats
+   ./send.sh bridge .ver ".peer list"
+   ```
+
+   - Expect 2 peers, a saved list, and no restarts or lost lines.
+   - `st` must get `-> ok` and a `bar>` reply. `@jaw caps` must get `-> ok @jaw` and a `jaw>` reply.
+   - The second connection restarts the bridge, so it checks the saved list.
+   - **If a send says `NO SEND CALLBACK`, send reports aren't being matched.** Treat that as a failure.
+3. **If anything fails,** flash 4dff6ef and check `st` and `@jaw caps` again, with the service still stopped. Either way,
+   tell the SFX Box session when the port is free and what happened.
+4. **The SFX Box session** starts the service. It checks `st`, `caps`, a track push to each prop, a greeting, a Yeti
+   line and both Yeti sensors.
+
+**Later, in a session of its own:** with the Yeti off, send it a line and expect `-> DELIVERY FAILED @jaw`. Check that
+the bar still answers, and measure the cue delay.
