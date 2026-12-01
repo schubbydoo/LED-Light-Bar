@@ -8,9 +8,9 @@ Two sketches, two ends of one radio link, versioned together — see the note in
 | `metercheck/` | Steady DC on D10 so a multimeter can prove the level shifter. **Run this before the strip is ever connected.** |
 | `bringup/` | Five staged hardware questions, with the strip attached. |
 | `pixelcheck/` | Whole-strip primaries and fixed markers, held. For when `bringup` raises a question about one pixel or one channel — it removes motion from the answer. |
-| `bar/` | The light bar — the ambience renderer. **Tunable live over serial.** |
+| `bar/` | The light bar — the ambience renderer. **Tunable live over serial.** **Flashed 2026-11-30 (584f2f4); settings and track unchanged over USB. With today's bridge, status, a setting change, a track push and a cued greeting all worked over the radio, and the Yeti still works. Not yet tested: refusing another sender on real hardware.** It only accepts packets from its own bridge, and limits lines to 240 bytes both ways (`link_logic.h`, tested by `bar/test/run.sh`). `show` counts the packets it refuses. |
 | `jaw/`, `jawcheck/` | **Moved to [Servo-Sensor-board](https://github.com/schubbydoo/Servo-Sensor-board)** (2026-11-26): the servo/sensor remote's firmware. `flash.sh`, `send.sh` and `monitor.sh` here still know the `jaw` target's MAC; that repo has its own copies. |
-| `bridge/` | The SFX Box's radio — serial ⇄ ESP-NOW, to one or more props. **Working for the bar and the servo board** (multi-prop addressing, flashed 2026-11-14). |
+| `bridge/` | The SFX Box's radio — serial ⇄ ESP-NOW, to one or more props. **Working for the bar and the servo board.** **v2 flashed 2026-11-30 (f6068f1):** boards added and dropped at runtime, unknown boards kept apart. It passed its direct checks, and the bar and the Yeti both work through the SFX Box's current app. See below. The version before it was 4dff6ef. |
 
 ---
 
@@ -46,8 +46,9 @@ Swap a board, change them there.
 
 ## More than one prop on the bridge
 
-*Written 2026-11-12, for the planned jaw prop (`docs/06-jaw-plan.md`). **Tested on a PC against a
-fake radio; not yet flashed to a real bridge.** The first flash is the real test.*
+*Written 2026-11-12 and flashed 2026-11-14 (4dff6ef). **The parts marked v2 were flashed 2026-11-30
+(f6068f1).** What has been checked on the real bridge, and what hasn't, is in
+`docs/09-bridge-peers-review.md` §8, with the design and the agreed replies.*
 
 A line is for the light bar unless it says otherwise. Nothing that worked before changes:
 
@@ -61,20 +62,52 @@ The `@name` is stripped before the line goes out, so every prop understands the 
 Replies are tagged by who sent them: the bar's stay exactly as they were (`bar> ...`, `-> ok`),
 and any other prop is named (`jaw> ...`, `-> ok @jaw`).
 
-The prop table is `PEERS[]` near the top of `bridge/bridge.ino`. **The jaw's MAC is set**
-(`44:B1:76:5F:B4:28`), here, in `flash.sh` and in `send.sh`, and nowhere else. A prop whose MAC is
-unset is refused with a clear message rather than sent at nobody.
+**The list of props (v2)** is kept in the bridge's flash, up to 16 including the bar. A first boot saves
+the bar and the Yeti (as `jaw`), so nothing changes until the box changes it. After that the saved list is
+used as it is, and a dropped `jaw` stays dropped. The bar is always entry 0, and its MAC is compiled in
+(`BAR_MAC`). The Yeti's is `YETI_MAC` in `bridge_logic.h`, and is also in `flash.sh` and `send.sh`.
 
-**Bridge commands** (typed at the bridge, never forwarded): `.stats` delivery counts per prop ·
-`.peers` the table · `.mac` · `.gap` shows the pacing, `.gap 30` sets it.
+**Bridge commands** (typed at the bridge, never forwarded): `.stats` counts · `.peers` the table ·
+`.mac` · `.gap` shows the pacing, `.gap 30` sets it. New in v2:
+
+| Command | What it does |
+|---|---|
+| `.ver` | `-> bridge v=2 peers=2/16 line=240` |
+| `.peer add <id> <mac>` | Adds a prop. If that MAC is already listed, **renames** it. Repeating it is safe, writes nothing, and mends a prop that isn't on the radio or a list that isn't saved |
+| `.peer drop <id>` | Drops it and deletes its queued lines |
+| `.peer list` | `-> peer <id> <mac>` for each, then `-> peers end n=<n>`. Without the `end` line, the list is incomplete |
+
+A change is `-> peer ok ...` only once it works on the radio **and** is saved. Otherwise it is
+`-> peer err <reason>` and nothing changes. The reasons are `full`, `busy`, `name-used`, `bad-id`, `bad-mac`,
+`reserved`, `unknown`, `radio`, `save` and `usage`. **`busy` is temporary**: a send to that prop has not
+finished, so try again. `.peer add` does not pair a board; that is `pair <id>`, sent to the board.
+
+**Boards that aren't on the list (v2)** used to be shown as `bar>`. Now their text is never printed, except
+for a checked `hello`. Both lines are limited, so a noisy board can't flood the port:
+
+```
+new> <mac> hello dev=jaw id=<id> alias=<alias> v=2
+new> <mac> other
+```
+
+**Control characters (v2).** A line from the host with one inside it is refused, because a servo board
+ignores such a line while the radio still reports `-> ok`. Blanks and line endings at the ends are still
+trimmed. In what a prop says, each one is replaced with `?`, so a newline can't fake another prop's line.
+
+**If the radio doesn't report a send (v2)**, only that prop waits, so a late report can't be taken for its
+next line's result. If there is still no report after 300 ms, ESP-NOW is restarted (`-> ESP-NOW restarted`).
+
+**Going back to 4dff6ef:** check it out in a separate worktree and run its `./flash.sh bridge bridge` (app only,
+**never `full`**). It ignores the saved list and knows only `bar` and `jaw`. So **if the Yeti has been renamed,
+the box must go back too**, and any other added boards stop working until v2 is back.
 
 **Pacing.** The bridge no longer sleeps after each line, which used to stall everything — a cue
 for one prop waited behind a position update for another. Each prop now has its own gap, and a
 line for one can go out while another is inside its gap. **The gap itself is unchanged at 60 ms**,
 because that is what the bar was proven against and nobody has measured less. Two reasons it is
 there: the bar holds one received line and drops anything that arrives before it has taken it, and
-ESP-NOW loses *both* packets if a second is queued before the first completes. `trk` lines always
-keep 60 ms, even if `.gap` is lowered. To go faster, measure: set `.gap 30`, push a track, and
+ESP-NOW loses *both* packets if a second is queued before the first completes. `trk` lines (and, in
+v2, the planned `xfer` lines) always keep 60 ms, even if `.gap` is lowered. To go faster, measure: set `.gap 30`, push a track, and
 check that `trk ok` still comes back.
 
 **Two behaviour changes worth knowing.** A line longer than 240 characters is now *refused*
@@ -88,7 +121,8 @@ before the bridge moves on.
 ./bridge/test/run.sh
 ```
 
-It runs the routing and pacing rules in isolation, then the real `bridge.ino` against a fake radio.
+It runs the rules in isolation, then the real `bridge.ino` against a fake radio, fake flash and a fake
+USB port, including pretend restarts. It can't check real timing, the WiFi task or real flash.
 It proves the logic. It does **not** prove the sketch compiles on the real ESP32 core — only
 `./flash.sh bridge bridge` does, so do that before flashing anything to the box.
 
@@ -363,4 +397,4 @@ rather than from an SSH session.
 
 **Moved to [Servo-Sensor-board](https://github.com/schubbydoo/Servo-Sensor-board)** on 2026-11-26 with its firmware, docs and drawings. The bridge stays
 here: it forwards the board's text lines unchanged, so a change to the board's commands needs no bridge change,
-only that repo and the SFX Box. The bridge does need the board's MAC (`44:B1:76:5F:B4:28`) in its peer table.
+only that repo and the SFX Box. The bridge does need the board on its list: today's has the Yeti's MAC compiled in, and v2 uses `.peer add`.
