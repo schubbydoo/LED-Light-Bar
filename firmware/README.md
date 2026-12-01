@@ -8,7 +8,7 @@ Two sketches, two ends of one radio link, versioned together — see the note in
 | `metercheck/` | Steady DC on D10 so a multimeter can prove the level shifter. **Run this before the strip is ever connected.** |
 | `bringup/` | Five staged hardware questions, with the strip attached. |
 | `pixelcheck/` | Whole-strip primaries and fixed markers, held. For when `bringup` raises a question about one pixel or one channel — it removes motion from the answer. |
-| `bar/` | The light bar — the ambience renderer. **Tunable live over serial.** **Not yet flashed (2026-11-30):** it only accepts packets from its own bridge, and limits lines to 240 bytes both ways (`link_logic.h`, tested by `bar/test/run.sh`). `show` counts the packets it refuses. |
+| `bar/` | The light bar — the ambience renderer. **Tunable live over serial.** **Flashed 2026-11-30 (584f2f4); settings and track unchanged over USB. The radio checks and a test with another sender are still to do.** It only accepts packets from its own bridge, and limits lines to 240 bytes both ways (`link_logic.h`, tested by `bar/test/run.sh`). `show` counts the packets it refuses. |
 | `jaw/`, `jawcheck/` | **Moved to [Servo-Sensor-board](https://github.com/schubbydoo/Servo-Sensor-board)** (2026-11-26): the servo/sensor remote's firmware. `flash.sh`, `send.sh` and `monitor.sh` here still know the `jaw` target's MAC; that repo has its own copies. |
 | `bridge/` | The SFX Box's radio — serial ⇄ ESP-NOW, to one or more props. **Working for the bar and the servo board** (multi-prop addressing, flashed 2026-11-14). |
 
