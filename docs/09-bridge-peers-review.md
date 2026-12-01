@@ -1,7 +1,7 @@
 # Bridge review: standalone board design
 
 Date: 2026-11-30. **Status: the SFX Box and Servo-Sensor-board sessions agree with this review. Their follow-up
-points are in §6 and included below. Nothing is built or flashed.** The SFX Box design is the current version (§8b and
+points are in §6 and included below. The bar (584f2f4) and the bridge (f6068f1) are flashed; see §8.** The SFX Box design is the current version (§8b and
 §8c, at `30e9aa4`). This page has the bridge details. Originally reviewed: the SFX Box repo's
 `sfx-box-standalone-board-design.md` at `6f658d0`, with the Servo-Sensor-board repo's
 `docs/10-standalone-review.md` at `bfb7022`. "§" numbers are sections of the design.
@@ -178,10 +178,10 @@ From the Servo-Sensor-board session (its review §7, `f42e565`); all fine for th
    in the phase 0 sender-check update.
 5. **`xfer`** is the C2 transfer command. It will be added to `isBulk()` in C2.
 
-## 7. Built, 2026-11-30 (not flashed)
+## 7. Built, 2026-11-30
 
-The bridge follows §1 to §3. It has been tested on a PC and compiled for the C3 (72 % of program space), but **never
-run on a board.** How it differs from the plan above:
+The bridge follows §1 to §3. It was tested on a PC and compiled for the C3 (72 % of program space) before it was
+flashed. How it differs from the plan above:
 
 1. **USB output (§3.3): it does not check for room first.** In core 3.3.11, `write()` is also what restarts stalled
    output, so skipping it could silence the bridge for good. Each line is one `write()` instead. While a host is
@@ -231,3 +231,19 @@ user approves it. Nothing is renamed, and **`full` is never used**:
 
 **Later, in a session of its own:** with the Yeti off, send it a line and expect `-> DELIVERY FAILED @jaw`. Check that
 the bar still answers, and measure the cue delay.
+
+## 8. Flashed, 2026-11-30
+
+f6068f1, app only, hash verified, with `sfx-box` stopped. There were no undervoltage warnings during the flash or
+these checks.
+
+**Passed on the real bridge,** through `send.sh`, with the service still stopped:
+- `.ver`, `.peer list` and `.stats` gave the expected replies.
+- `st` got `-> ok` and the bar's reply. `@jaw caps` got `-> ok @jaw` and the Yeti's reply. **So send reports are
+  matched by MAC on real hardware.** No reports were late or stray, the radio never restarted, and nothing was lost.
+- **The saved list is kept in real flash.** The starting list is also the default, so finding it after a restart
+  proves nothing. A made-up board was added instead: it was still listed after one restart. Once dropped, it was
+  still gone after another. Adding it twice was accepted, and `.peer drop bar` was refused.
+
+**Not checked yet:** the box's own software with this bridge (tracks, cues and sensors); a real unknown board;
+renaming the Yeti and back; a board that is off; cue delay; a missing send report; copying the bridge's radio MAC.
