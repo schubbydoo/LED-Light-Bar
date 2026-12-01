@@ -14,6 +14,7 @@
 #   ./flash.sh bringup bar        build firmware/bringup, flash the light bar
 #   ./flash.sh bridge bridge      build firmware/bridge,  flash the radio
 #   ./flash.sh bringup bar full   full-chip image (bootloader + partitions + app)
+#   ./flash.sh strangertest c3:AA:BB:CC:DD:EE:FF full    a spare C3, by its MAC
 #
 # The third argument is rarely wanted. An app-only write is ~430 kB and a few
 # seconds; a full image is 4 MB. Use `full` for a board that has never been
@@ -62,8 +63,22 @@ case "$target" in
     bar)    mac="$MAC_BAR" ;;
     bridge) mac="$MAC_BRIDGE" ;;
     jaw)    mac="$MAC_JAW" ;;
-    *)      echo "target must be 'bar', 'bridge' or 'jaw', not '$target'" >&2; exit 2 ;;
+    c3:*)   mac="${target#c3:}"; mac="${mac^^}"
+            [[ "$mac" =~ ^([0-9A-F]{2}:){5}[0-9A-F]{2}$ ]] || {
+                echo "not a MAC address: $mac" >&2; exit 2; } ;;
+    *)      echo "target must be 'bar', 'bridge', 'jaw' or 'c3:<MAC>', not '$target'" >&2; exit 2 ;;
 esac
+known=no
+if [[ "$mac" == "$MAC_BAR" || "$mac" == "$MAC_BRIDGE" || "$mac" == "$MAC_JAW" ]]; then known=yes; fi
+if [[ "$target" == c3:* && "$known" == yes ]]; then
+    echo "refused: $mac is the bar, the bridge or the Yeti. Use its name." >&2; exit 2
+fi
+if [[ "$sketch" == "strangertest" && "$known" == yes ]]; then
+    echo "refused: strangertest goes only on a spare board, as c3:<MAC>." >&2; exit 2
+fi
+if [[ "$target" == c3:* && "$sketch" != "strangertest" ]]; then
+    echo "refused: for now, only strangertest goes on a spare board." >&2; exit 2
+fi
 port="/dev/serial/by-id/usb-Espressif_USB_JTAG_serial_debug_unit_${mac}-if00"
 
 command -v arduino-cli >/dev/null || {

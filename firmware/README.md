@@ -10,6 +10,7 @@ Two sketches, two ends of one radio link, versioned together — see the note in
 | `pixelcheck/` | Whole-strip primaries and fixed markers, held. For when `bringup` raises a question about one pixel or one channel — it removes motion from the answer. |
 | `bar/` | The light bar — the ambience renderer. **Tunable live over serial.** **Flashed 2026-11-30 (584f2f4); settings and track unchanged over USB. With today's bridge, status, a setting change, a track push and a cued greeting all worked over the radio, and the Yeti still works. Not yet tested: refusing another sender on real hardware.** It only accepts packets from its own bridge, and limits lines to 240 bytes both ways (`link_logic.h`, tested by `bar/test/run.sh`). `show` counts the packets it refuses. |
 | `jaw/`, `jawcheck/` | **Moved to [Servo-Sensor-board](https://github.com/schubbydoo/Servo-Sensor-board)** (2026-11-26): the servo/sensor remote's firmware. `flash.sh`, `send.sh` and `monitor.sh` here still know the `jaw` target's MAC; that repo has its own copies. |
+| `strangertest/` | **For a spare C3 only.** Plays an unknown board, to test what the bar and the bridge accept. Not run yet. See "Testing with a stranger". |
 | `bridge/` | The SFX Box's radio — serial ⇄ ESP-NOW, to one or more props. **Working for the bar and the servo board.** **v2 flashed 2026-11-30 (f6068f1):** boards added and dropped at runtime, unknown boards kept apart. It passed its direct checks, and the bar and the Yeti both work through the SFX Box's current app. See below. The version before it was 4dff6ef. |
 
 ---
@@ -125,6 +126,63 @@ It runs the rules in isolation, then the real `bridge.ino` against a fake radio,
 USB port, including pretend restarts. It can't check real timing, the WiFi task or real flash.
 It proves the logic. It does **not** prove the sketch compiles on the real ESP32 core — only
 `./flash.sh bridge bridge` does, so do that before flashing anything to the box.
+
+### Testing with a stranger
+
+`strangertest/` runs on a **spare C3** and plays a board that nobody knows. It checks, on real radios, that the bar
+ignores everyone but its bridge, and that the bridge never shows a stranger's words as the bar's. **Written
+2026-11-30; not run yet.** Its radio stays off until it is told to send. It never sends to the Yeti directly, and
+`flash.sh` won't put it on the bar, the bridge or the Yeti. The commands are in the sketch's header.
+
+Use a bare C3 with its antenna fitted, plugged into the box. Its MAC is in its name under `/dev/serial/by-id/`.
+**Agree on a time with the SFX Box session first.** Flashing the spare goes through the box, and part 1 needs
+`sfx-box` stopped, with the bridge's port free.
+
+```bash
+./flash.sh strangertest c3:AA:BB:CC:DD:EE:FF full     # full is for a spare board only, never the others
+./send.sh c3:AA:BB:CC:DD:EE:FF mac                    # expect radio=off
+```
+
+**Part 1: what each one accepts (service stopped).** Keep ONE connection to the bridge open throughout, because
+opening another restarts it and clears its counts. In one terminal:
+
+```bash
+./send.sh bridge .stats st "@jaw caps" "~60" st "@jaw caps" .stats
+```
+
+During the 60 s, in another:
+
+```bash
+./send.sh c3:AA:BB:CC:DD:EE:FF hello bar fake badhello big "~3"
+```
+
+| Look for | Expected |
+|---|---|
+| **Every packet to the bar or the bridge** (except the 251 bytes) | `delivered`. If not, that check has shown nothing: move the board closer and run it again |
+| **The bar ignores it** | The only `bar>` lines are the answers to the two `st` lines sent through the bridge. The last one still says `y=0.40`, with the same `trk=` and `clip=`. If there is another `bar>` line or it says `y=0.41`, the check failed; send `set yellow 0.40` through the bridge |
+| **The bridge shows the real hello** | One `new> <mac> hello ... alias=Stranger%20Test v=2`, with this board's MAC |
+| **The bridge hides the rest** | At most one `new> <mac> other` every 30 s. **`FAKE`, `FFFF` and `ev sensor 1 1 60001` never appear** |
+| **The Yeti ignores the hello** | The only `jaw>` lines are the two `caps` answers (and any real sensor events) |
+| **The counts** | `unknown not shown` goes up, with no restarts. `too long` goes up by 1 only if the 251 bytes were delivered; the sender may refuse to send them |
+
+**Part 2: during a flood.** This checks that strangers can't crowd out real messages.
+
+```bash
+./send.sh c3:AA:BB:CC:DD:EE:FF "noise 30" "~32"       # service still stopped: text to the bridge
+./send.sh bridge "~2" st "~1" "@jaw caps" "~1" st .stats     # at the same time, in another terminal
+./send.sh c3:AA:BB:CC:DD:EE:FF "flood 30" "~32"       # service running: hello broadcasts
+```
+
+- **Noise:** the bar and the Yeti must answer every time. The bridge can hold 16 received packets at once, so
+  `received: lost` should stay 0.
+- **Flood:** while it runs, use the app to load a track on the bar, then on the Yeti, then play a greeting. Start
+  another flood if it ends first. Both loads must say `trk ok`, and the light must follow the voice. `hello`
+  broadcasts are never confirmed, so run `hello` in part 1 first, to show that they get through.
+
+A flood also uses up radio time, so a late or lost message doesn't prove that the sender check failed. Run it again
+without the flood, then with the board further away, before blaming the firmware.
+
+Afterwards, **unplug the spare**. Its radio also goes off when it restarts.
 
 ---
 
