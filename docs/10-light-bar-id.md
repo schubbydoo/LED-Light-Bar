@@ -118,3 +118,27 @@ bridge's v2 is f6068f1.
    is set). The box shows "Light bar" for an empty one and sets it with `alias` when it adds the board or renames it.
 3. **Should the box ever send untagged lines after step 3?** I propose no. The bridge keeps routing them for rollback
    only.
+
+## 7. Flashed, 2026-12-02
+
+Both flashes were approved by the user and arranged with the SFX Box session, with no show running. Records are in
+`~/yeti-baseline/bar-5…6-*.txt` and `bridge-4…5-*.txt`.
+
+**The bar (9ea6059, app only), about 16:40.** Over its USB port, every parameter matched the reading taken before the
+flash, as did the saved length (144) and the stored track (clip 54387, 990 frames). New: `board: id=lbb2a828 alias=`,
+`bridge: F0:9E:9E:B2:3D:38 (compiled in)`, `caps dev=bar v=1 leds=144 id=lbb2a828 alias=`, and `pair` over USB gave
+`pair err radio-only`. Through the app (SFX Box session, 16:56–16:57):
+- The Light bar tab's status loaded.
+- A Live greeting pushed clip 7660 (`loaded`), cued it (`lead -40ms`) and released it, then pushed clip 54387.
+- Hardware Check: "Bridge list matches". `.stats`: bar ok 32, failed 0; ss5fb428 ok 51, failed 0; nothing lost.
+
+**The bridge (v3, 9ea6059, app only), with `sfx-box` stopped at 16:58.** Before: `v=2`, the list was bar then
+ss5fb428, and the bar's new `bar> st id=lbb2a828 alias=` line came through v2. After:
+- `.ver` → `-> bridge v=3 peers=2/16 line=240`.
+- `.peer list`: bar (first) then ss5fb428, n=2. It survived the flash and a second restart, with `peer list: saved`.
+- An untagged `st` and `@bar st` each gave `-> ok` (untagged, as before), `bar> st amb=...` and `bar> st id=lbb2a828 alias=`.
+- `@ss5fb428 caps` → `-> ok @ss5fb428`, then `ss5fb428> caps ... alias=Yeti1`.
+- `.stats`: ok 3, failed 0, nothing lost or late.
+
+**Still to record:** the SFX Box session's checks after it restarted `sfx-box`. **Next:** the box's side (§4), when the
+user says go, then the rename at a time the user picks. Rollback: the bar 584f2f4, the bridge f6068f1 (v2).
