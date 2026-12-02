@@ -140,5 +140,15 @@ ss5fb428, and the bar's new `bar> st id=lbb2a828 alias=` line came through v2. A
 - `@ss5fb428 caps` → `-> ok @ss5fb428`, then `ss5fb428> caps ... alias=Yeti1`.
 - `.stats`: ok 3, failed 0, nothing lost or late.
 
-**Still to record:** the SFX Box session's checks after it restarted `sfx-box`. **Next:** the box's side (§4), when the
+**Through the app with v3** (`sfx-box` restarted 16:59, checks driven by the user 17:13–17:14, no warnings or errors
+in the journal):
+- At startup the box opened the bridge and ran its Check, with 0 failed.
+- Three Tiki greetings: each push `loaded` (clips 58968, 37706, 54387; ready in 1.7 s), cued at lead -40 ms and
+  released.
+- A Yeti1 greeting: the push to ss5fb428 loaded clip 325 (788 frames, 2.6 s), cued and released, and the next line
+  (22550) was preloaded.
+- Hardware Check: "Bridge list matches". `.stats`: sent ok 207, failed 0; bar ok 56, failed 0; ss5fb428 ok 151,
+  failed 0; nothing lost, too long, late or stray; no radio restarts; peer list: saved.
+
+**Passed.** **Next:** the box's side (§4), when the
 user says go, then the rename at a time the user picks. Rollback: the bar 584f2f4, the bridge f6068f1 (v2).
