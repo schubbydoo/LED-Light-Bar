@@ -8,10 +8,10 @@ Two sketches, two ends of one radio link, versioned together — see the note in
 | `metercheck/` | Steady DC on D10 so a multimeter can prove the level shifter. **Run this before the strip is ever connected.** |
 | `bringup/` | Five staged hardware questions, with the strip attached. |
 | `pixelcheck/` | Whole-strip primaries and fixed markers, held. For when `bringup` raises a question about one pixel or one channel — it removes motion from the answer. |
-| `bar/` | The light bar — the ambience renderer. **Tunable live over serial.** **Flashed 2026-11-30 (584f2f4); settings and track unchanged over USB. With today's bridge, status, a setting change, a track push and a cued greeting all worked over the radio, and the Yeti still works. Not yet tested: refusing another sender on real hardware.** It only accepts packets from its own bridge, and limits lines to 240 bytes both ways (`link_logic.h`, tested by `bar/test/run.sh`). `show` counts the packets it refuses. |
+| `bar/` | The light bar — the ambience renderer. **Tunable live over serial.** **Flashed 2026-12-02 (9ea6059): an `lb` ID (lbb2a828), alias, `caps` and pairing, following the servo board's rules (docs/10-light-bar-id.md). Settings and track unchanged; greetings work through the app.** The radio code is in `link.h` (ported from the servo board's `jaw.ino`, with `ident.h` copied from it), tested by `bar/test/run.sh`. It only accepts packets from its paired bridge, and limits lines to 240 bytes both ways. `show` counts the packets it refuses. Before: 584f2f4. |
 | `jaw/`, `jawcheck/` | **Moved to [Servo-Sensor-board](https://github.com/schubbydoo/Servo-Sensor-board)** (2026-11-26): the servo/sensor remote's firmware. `flash.sh`, `send.sh` and `monitor.sh` here still know the `jaw` target's MAC; that repo has its own copies. |
 | `strangertest/` | **For a spare C3 only.** Plays an unknown board, to test what the bar and the bridge accept. Run 2026-12-02. See "Testing with a stranger". |
-| `bridge/` | The SFX Box's radio — serial ⇄ ESP-NOW, to one or more props. **Working for the bar and the servo board.** **v2 flashed 2026-11-30 (f6068f1):** boards added and dropped at runtime, unknown boards kept apart. It passed its direct checks, and the bar and the Yeti both work through the SFX Box's current app. See below. The version before it was 4dff6ef. |
+| `bridge/` | The SFX Box's radio — serial ⇄ ESP-NOW, to one or more props. **Working for the bar and the servo board.** **v3 flashed 2026-12-02 (9ea6059):** the bar (entry 0) can be renamed to its `lb` ID and back, and light bars' hellos are accepted (docs/10). v2 (f6068f1, 2026-11-30) added boards at runtime and kept unknown boards apart. Both passed their direct checks and the app's. See below. Before v2: 4dff6ef. |
 
 ---
 
@@ -73,7 +73,7 @@ used as it is, and a dropped `jaw` stays dropped. The bar is always entry 0, and
 
 | Command | What it does |
 |---|---|
-| `.ver` | `-> bridge v=2 peers=2/16 line=240` |
+| `.ver` | `-> bridge v=3 peers=2/16 line=240` (v2 before 2026-12-02) |
 | `.peer add <id> <mac>` | Adds a prop. If that MAC is already listed, **renames** it. Repeating it is safe, writes nothing, and mends a prop that isn't on the radio or a list that isn't saved |
 | `.peer drop <id>` | Drops it and deletes its queued lines |
 | `.peer list` | `-> peer <id> <mac>` for each, then `-> peers end n=<n>`. Without the `end` line, the list is incomplete |
@@ -87,7 +87,8 @@ finished, so try again. `.peer add` does not pair a board; that is `pair <id>`, 
 for a checked `hello`. Both lines are limited, so a noisy board can't flood the port:
 
 ```
-new> <mac> hello dev=jaw id=<id> alias=<alias> v=2
+new> <mac> hello dev=jaw id=<ss id> alias=<alias> v=2
+new> <mac> hello dev=bar id=<lb id> alias=<alias> v=2        (v3: a light bar)
 new> <mac> other
 ```
 
