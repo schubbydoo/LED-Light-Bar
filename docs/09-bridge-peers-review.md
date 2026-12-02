@@ -320,6 +320,18 @@ the bridge, so the `.stats` counts below start from 0.
 The alias `Yeti1` was set by the user earlier and has nothing to do with the rename. `dev=jaw` is the board's type, not
 its bridge ID, so it stays.
 
-**Still to record:** sensor lines, a show push and cue under `ss5fb428`, then the same checks for **Undo rename** and the
-second rename. If any step fails, the box puts it back to `jaw` (or leaves it as it was if that fails too) and tells the
-user and this session before trying again.
+**Then, with the show and the Yeti (14:15–14:21):**
+
+| Check | Result |
+|---|---|
+| Sensors, show closed | Sensor 1 alone, sensor 2 alone and both together each arrived as `ss5fb428> ev sensor`, logged as "servo board: sensor N active/clear" |
+| Show push (14:15:41) | `Yeti: loaded 'nervous Ah hello there friend I am Yeti.wav' as clip 9031 … — loaded`. The Tiki (bar) track loaded too, and a second Yeti push (clip 325) loaded after the first greeting |
+| Cue | "Yeti Speaks" fired twice, `tripped by ss5fb428:both`, each time `cued clip 9031 at 0.000s (lead -40ms)` with a release at the end. The user confirmed the mouth moved both times |
+| `.stats` at show close (14:17:08) | sent ok 95, failed 0; bar ok 24; ss5fb428 ok 71, failed 0; lost 0, too long 0, unknown not shown 0; usb lines lost 0 |
+| Yeti power cycle | `caps` came back as `ss5fb428> … id=ss5fb428 alias=Yeti1` |
+| **Undo rename** (about 14:19:54) | The bridge and the box went back to `jaw`. The sensor names went back to `jaw:1only` and `jaw:both`, `caps` answered as `jaw> … alias=Yeti1`, and nothing was left pending |
+| **Second rename** (about 14:20:57) | Back to `ss5fb428`, with 2 sensor names changed. `caps` answers as `ss5fb428>`, and nothing is pending |
+
+**Passed. The Yeti is `ss5fb428` on the bridge for good.** The `@jaw` refusal and the list-after-restart check weren't
+repeated for the second rename. It uses the same code path as the first, which passed both. The box compares its records
+with the bridge's list each time the service starts, so the next restart checks that the saved list is right.
