@@ -7,6 +7,11 @@
 #   ./send.sh bar "speak 4"            run a synthetic speech envelope
 #   ./send.sh bar "env 0.8"            hold excitation, to judge the top end
 #
+# A command of "~<seconds>" sends nothing: it waits and prints what the board says.
+# It keeps ONE connection open, because opening another restarts the board:
+#
+#   ./send.sh bridge .stats "~20" st .stats
+#
 # This exists because the fire has thirteen knobs and every one of them is
 # judged by eye. Reflashing to try a number is a ninety-second round trip and
 # breaks the thing that matters most — seeing the change happen against the
@@ -35,7 +40,10 @@ case "$target" in
     bar)    mac="$MAC_BAR" ;;
     bridge) mac="$MAC_BRIDGE" ;;
     jaw)    mac="$MAC_JAW" ;;
-    *)      echo "usage: ./send.sh {bar|bridge|jaw} <command>" >&2; exit 2 ;;
+    c3:*)   mac="${target#c3:}"; mac="${mac^^}"
+            [[ "$mac" =~ ^([0-9A-F]{2}:){5}[0-9A-F]{2}$ ]] || {
+                echo "not a MAC address: $mac" >&2; exit 2; } ;;
+    *)      echo "usage: ./send.sh {bar|bridge|jaw|c3:<MAC>} <command>" >&2; exit 2 ;;
 esac
 [[ $# -gt 0 ]] || { echo "nothing to send" >&2; exit 2; }
 port="/dev/serial/by-id/usb-Espressif_USB_JTAG_serial_debug_unit_${mac}-if00"
@@ -74,21 +82,33 @@ p.open()
 time.sleep(1.2)
 p.reset_input_buffer()
 
+part = b""
+
+def listen(seconds):
+    global part
+    t0 = time.time()
+    while time.time() - t0 < seconds:
+        part += p.readline()
+        if not part.endswith(b"\n"):
+            continue                    # the rest of this line has not arrived yet
+        s = part.decode("utf-8", "replace").rstrip()
+        part = b""
+        if s.startswith(("src/", "ESP-ROM", "rst:", "load:", "entry ")):
+            continue
+        print(s, flush=True)
+
 for c in cmds:
+    if c.startswith("~"):
+        listen(float(c[1:]))
+        continue
     p.write((c + "\n").encode())
     p.flush()
     time.sleep(0.35)
 
 # Read long enough for a round trip out to the bar and back, not just for the
 # bridge's own acknowledgement.
-t0 = time.time()
-while time.time() - t0 < 2.0:
-    line = p.readline()
-    if not line:
-        continue
-    s = line.decode("utf-8", "replace").rstrip()
-    if s.startswith(("src/", "ESP-ROM", "rst:", "load:", "entry ")):
-        continue
-    print(s, flush=True)
+listen(2.0)
+if part:
+    print(part.decode("utf-8", "replace").rstrip(), flush=True)
 p.close()
 PY

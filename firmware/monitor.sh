@@ -33,7 +33,10 @@ case "$target" in
     bar)    mac="$MAC_BAR" ;;
     bridge) mac="$MAC_BRIDGE" ;;
     jaw)    mac="$MAC_JAW" ;;
-    *)      echo "usage: ./monitor.sh {bar|bridge|jaw} [seconds] [raw]" >&2; exit 2 ;;
+    c3:*)   mac="${target#c3:}"; mac="${mac^^}"
+            [[ "$mac" =~ ^([0-9A-F]{2}:){5}[0-9A-F]{2}$ ]] || {
+                echo "not a MAC address: $mac" >&2; exit 2; } ;;
+    *)      echo "usage: ./monitor.sh {bar|bridge|jaw|c3:<MAC>} [seconds] [raw]" >&2; exit 2 ;;
 esac
 port="/dev/serial/by-id/usb-Espressif_USB_JTAG_serial_debug_unit_${mac}-if00"
 
