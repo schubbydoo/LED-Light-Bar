@@ -152,3 +152,22 @@ in the journal):
 
 **Passed.** **Next:** the box's side (§4), when the
 user says go, then the rename at a time the user picks. Rollback: the bar 584f2f4, the bridge f6068f1 (v2).
+
+## 8. The SFX Box's side, deployed 2026-12-02
+
+Reported by the SFX Box session (SFX Box `e2b78eb`, approved by the user). At the startup Check (17:36), the box made
+the bar's record from entry 0: kind bar, ID `lbb2a828`, bridge name `bar`. The bar's `caps` had an empty alias, so
+the box sent `@bar alias Light bar`, which the bar saved. Every line to the bar now goes as `@<its bridge name> ...`;
+none go untagged. The box reads the alias from `caps` and from the `st id=` line.
+
+The rename is the box's MCP act `rename_board(to, board="bar")`, under the docs/09 §9 rules. The check is that every
+other bridge entry is unchanged. A rollback that shows `bar` again counts as a mismatch. The box's smoke tests cover
+the rename, the undo, the rollback mismatch and `@lbb2a828` tagging, against a fake bridge modelled on v3.
+
+**Not renamed yet. Next:** the rename, at a time the user picks, with no show running. Check it as in docs/09 §11:
+- `.ver` and `.peer list`, including after a restart (`lbb2a828` must still be the first line).
+- `@bar st` refused.
+- `-> ok @lbb2a828` and `lbb2a828> ...` replies.
+- A push and cue.
+- `.stats`.
+- Then undo it and rename it again.
