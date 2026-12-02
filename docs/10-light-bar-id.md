@@ -8,9 +8,9 @@ The SFX Box design already planned for this: "The light bar is a peer like any o
 later" (`sfx-box-standalone-board-design.md` §2a). This document is that later. It follows the Yeti's rules
 (§2a, §8b, `docs/09-bridge-peers-review.md`) and changes only what has to differ for the bar.
 
-**Status:** §2 (the bar) is built and tested on the PC, not flashed. The servo-board session checked §1–§2 against its
-board's rules (2026-12-02) and agreed with `dev=bar`. §3 (the bridge) isn't built. The SFX Box session's review of
-§2–§4 is still to come, and it builds nothing until the user says go.
+**Status, 2026-12-02:** §2 (the bar) and §3 (bridge v3) are built and tested on the PC, not flashed. The servo-board
+session checked §1–§2 against its board's rules and agreed with `dev=bar`. The SFX Box session agreed to §2–§4 and §6;
+it builds nothing until the user says go.
 
 ## 1. The ID and the alias
 
@@ -66,19 +66,31 @@ send it anything new. It can be flashed and checked on its own.
 | `.peer add bar F0:9E:9E:B2:A8:28` | `reserved` | undoes the rename. `bar` is allowed only for the bar's MAC, as `jaw` is for the Yeti's |
 | `.peer drop` of entry 0 | refused | still refused: entry 0 is the bar compiled into the bridge |
 | A line with no `@` | goes to entry 0 | still goes to entry 0 (whatever it's called), so today's box keeps working. Once the box uses `@lbb2a828` everywhere it will never send one |
+| Send reports for entry 0 | `-> ok`, no tag | `-> ok` while it's called `bar`, exactly as today. Once renamed, `-> ok @lbb2a828` like any board, even for a line with no `@` |
+| `.peer list` | entry 0 first | **unchanged, and now documented: entry 0, the bridge's own bar, is always the first `-> peer` line.** No extra token, so today's box parses it as before |
 | `hello` checked | `dev=jaw id=ss…` | `dev=jaw id=ss…` or `dev=bar id=lb…`, with the same checks (ID must match the sender's MAC) |
 | A second light bar | can't be added (no hello) | added like any board, in entries 1–15 |
 | `.ver` | `v=2` | `v=3` |
 
+Entry 0 may be renamed to any allowed ID, as the Yeti's entry may; choosing `lbb2a828` is the box's job. `bar` is
+allowed only for the bar's MAC and `jaw` only for the Yeti's, so either rename can always be undone.
+
 The saved list keeps its format (version 1), so a rollback to v2 still reads it: v2 ignores entry 0's saved name and
 calls it `bar` again. The box would then see `bar` instead of `lbb2a828` and must treat that as a mismatch, not
 quietly rename it back.
+
+**Tests:** `bridge/test/run.sh`, both suites passing, also under ASan and UBSan. New: the rename and undo of entry 0,
+its saved name (kept only for the compiled-in MAC, otherwise `bar`), `lb` hellos, and a scenario that renames the bar,
+restarts, checks the list, `@lbb2a828`, untagged lines, `lbb2a828>` replies, `.stats`, refusals, then undoes it and
+gets the exact v2 bytes and `-> ok` back. Deliberate bugs: 13 of 13 caught.
 
 ## 4. The SFX Box (its session owns this)
 
 - One record per board, the bar included: link state, track, alias. The bar gets a Hardware card like an `ss` board's,
   filled from `caps`, with its alias editable.
 - Everything sent to the bar uses `@<id>`, and its replies are matched by `<id>> ` at the start of a line.
+- **Every page shows a board by its alias** (user, 2026-12-02), never by its ID. The alias is the one display name, and
+  the box refuses a duplicate alias (case-insensitive). The box's own per-kind "prop name" setting goes away.
 - A migration renames `bar` to `lbb2a828` in the box's config (show steps, targets), the same way `jaw:` became
   `ss5fb428:`. It runs with the bridge rename, as an MCP act, and the undo puts both back.
 - The rules from docs/09 §9 apply: records keep the current bridge ID; reread the list when a reply is missing; the

@@ -194,10 +194,13 @@ inline bool idOk(const char* s) {
   return n > 0;
 }
 
-// `bar` is entry 0. `new` is the tag unknown boards are reported under, so a
-// prop called that could not be told apart from them. `jaw` is the Yeti's only.
-inline bool reserved(const char* id, const uint8_t* mac) {
-  if (!strcmp(id, "bar") || !strcmp(id, "new")) return true;
+// `new` is the tag unknown boards are reported under, so a prop called that could
+// not be told apart from them. The two names from before IDs existed belong to
+// their own boards only, so a rename can always be undone: `bar` to the bar
+// compiled in as entry 0 (`barMac`), `jaw` to the Yeti.
+inline bool reserved(const char* id, const uint8_t* mac, const uint8_t* barMac) {
+  if (!strcmp(id, "new")) return true;
+  if (!strcmp(id, "bar")) return !sameMac(mac, barMac);
   return !strcmp(id, "jaw") && !sameMac(mac, YETI_MAC);
 }
 
@@ -235,7 +238,9 @@ inline AddPlan planAdd(const Peer* t, const char* id, const char* macText,
   AddPlan p = {ADD_NEW, -1, nullptr};
   if (!idOk(id)) { p.err = "bad-id"; return p; }
   if (!parseMac(macText, mac) || !unicastMac(mac) || sameMac(mac, own)) { p.err = "bad-mac"; return p; }
-  if (reserved(id, mac) || sameMac(mac, t[0].mac)) { p.err = "reserved"; return p; }
+  // Entry 0 always holds the bar compiled into this bridge. It can be renamed (to
+  // its `lb` ID, and back to `bar`) like any board, but never moved or dropped.
+  if (reserved(id, mac, t[0].mac)) { p.err = "reserved"; return p; }
 
   int byMac = findMac(t, mac), byName = findName(t, id);
   if (byName >= 0 && byName != byMac) { p.err = "name-used"; return p; }
@@ -258,18 +263,24 @@ struct SavedPeers {
 };
 static const uint8_t SAVED_VERSION = 1;
 
-// Fill `t` from a saved blob, or return false and leave it alone. Entry 0 always
-// comes from the firmware, so a new bar's MAC takes effect when this is flashed.
+// Fill `t` from a saved blob, or return false and leave it alone. Entry 0's MAC
+// always comes from the firmware, so a new bar's MAC takes effect when this is
+// flashed. Its saved NAME is kept (v3: the bar can be renamed), but only if it was
+// saved for that same MAC; otherwise it is `bar` again. v2 never read that name, so
+// a rollback to v2 calls it `bar`, and the box must see that as a mismatch.
 inline bool loadPeers(const SavedPeers& s, const uint8_t* barMac, Peer* t) {
   if (s.version != SAVED_VERSION) return false;
   Peer fresh[MAX_PEERS];
   memset(fresh, 0, sizeof fresh);
-  setPeer(fresh[0], "bar", barMac);
+  const Peer& b = s.peer[0];
+  bool keep = memchr(b.name, 0, NAME_SIZE) && idOk(b.name) && sameMac(b.mac, barMac)
+              && !reserved(b.name, b.mac, barMac);
+  setPeer(fresh[0], keep ? b.name : "bar", barMac);
   for (int i = 1; i < MAX_PEERS; i++) {
     const Peer& p = s.peer[i];
     if (!p.name[0]) continue;
     if (!memchr(p.name, 0, NAME_SIZE) || !idOk(p.name) || !unicastMac(p.mac)) return false;
-    if (reserved(p.name, p.mac) || findName(fresh, p.name) >= 0) return false;
+    if (reserved(p.name, p.mac, barMac) || findName(fresh, p.name) >= 0) return false;
     if (sameMac(p.mac, barMac)) continue;              // now the bar itself
     if (findMac(fresh, p.mac) >= 0) return false;
     setPeer(fresh[i], p.name, p.mac);
@@ -295,10 +306,11 @@ inline bool eat(const char*& p, const char* end, const char* word) {
   return true;
 }
 
-// `ss` + the MAC's bytes from `from` on: 3 is the short ID, 0 the full one.
-inline void macId(const uint8_t* mac, int from, char* out) {
+// `prefix` + the MAC's bytes from `from` on: 3 is the short ID, 0 the full one.
+// `ss` for a servo board, `lb` for a light bar.
+inline void macId(const char* prefix, const uint8_t* mac, int from, char* out) {
   static const char* H = "0123456789abcdef";
-  *out++ = 's'; *out++ = 's';
+  *out++ = prefix[0]; *out++ = prefix[1];
   for (int i = from; i < 6; i++) { *out++ = H[mac[i] >> 4]; *out++ = H[mac[i] & 15]; }
   *out = 0;
 }
@@ -306,11 +318,15 @@ inline void macId(const uint8_t* mac, int from, char* out) {
 inline bool helloOk(const char* text, int len, const uint8_t* mac) {
   const char* p = text;
   const char* end = text + len;
-  if (!eat(p, end, "hello dev=jaw id=")) return false;
+  // The type and the ID's prefix must agree: a servo board is `ss`, a light bar `lb`.
+  const char* prefix;
+  if (eat(p, end, "hello dev=jaw id="))      prefix = "ss";
+  else if (eat(p, end, "hello dev=bar id=")) prefix = "lb";
+  else return false;
 
   char full[NAME_SIZE], brief[NAME_SIZE];
-  macId(mac, 0, full);
-  macId(mac, 3, brief);
+  macId(prefix, mac, 0, full);
+  macId(prefix, mac, 3, brief);
   const char* at = p;
   if (!(eat(p, end, full) && eat(p, end, " alias="))) {
     p = at;
