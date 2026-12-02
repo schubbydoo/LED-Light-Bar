@@ -300,3 +300,26 @@ is in `~/yeti-baseline/stranger-*.txt`. There were no undervoltage warnings duri
 **Two notes for next time:** closing a `send.sh` running on the workstation leaves its script running on the box, still
 holding the board's port. Stop that script on the box, then send the board `stop`. Also, broadcasts are never
 confirmed, so part 3 can't show that the bar received the flood.
+
+## 11. The Yeti's rename, 2026-12-02
+
+The user pressed **Use ID** on the Hardware page at about 14:08, with no show running and the Yeti on. The box logged
+`renamed jaw to ss5fb428; 2 sensor names changed`, and nothing was left pending. Checks reported by the SFX Box
+session, with `sfx-box` stopped (with the user's OK) and the bridge's port opened directly. Opening the port restarted
+the bridge, so the `.stats` counts below start from 0.
+
+| Check | Result |
+|---|---|
+| `.ver` | `-> bridge v=2 peers=2/16 line=240` |
+| `.peer list`, after the restart | `bar F0:9E:9E:B2:A8:28`, `ss5fb428 44:B1:76:5F:B4:28`, `peers end n=2`. **The rename survived the restart** |
+| `.stats` after 2 sends | sent ok 2, failed 0; bar ok 0; ss5fb428 ok 2, failed 0; lost 0, too long 0, unknown not shown 0; usb lines lost 0, late 0, stray 0, radio restarts 0; peer list: saved |
+| `@jaw st` | `-> unknown prop @jaw — known: bar ss5fb428`. The old name is gone |
+| `@ss5fb428 caps` | `-> ok @ss5fb428`, then `ss5fb428> caps dev=jaw v=1 servos=4 driven=4 sensors=2 sens=00 id=ss5fb428 alias=Yeti1` |
+| Service restarted at 14:13 | Its `.stats` has an `ss5fb428 ok 2 failed 0` row, and `caps` answers every 10 s under `ss5fb428` |
+
+The alias `Yeti1` was set by the user earlier and has nothing to do with the rename. `dev=jaw` is the board's type, not
+its bridge ID, so it stays.
+
+**Still to record:** sensor lines, a show push and cue under `ss5fb428`, then the same checks for **Undo rename** and the
+second rename. If any step fails, the box puts it back to `jaw` (or leaves it as it was if that fails too) and tells the
+user and this session before trying again.
