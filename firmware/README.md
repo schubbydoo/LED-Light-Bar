@@ -10,7 +10,7 @@ Two sketches, two ends of one radio link, versioned together — see the note in
 | `pixelcheck/` | Whole-strip primaries and fixed markers, held. For when `bringup` raises a question about one pixel or one channel — it removes motion from the answer. |
 | `bar/` | The light bar — the ambience renderer. **Tunable live over serial.** **Flashed 2026-11-30 (584f2f4); settings and track unchanged over USB. With today's bridge, status, a setting change, a track push and a cued greeting all worked over the radio, and the Yeti still works. Not yet tested: refusing another sender on real hardware.** It only accepts packets from its own bridge, and limits lines to 240 bytes both ways (`link_logic.h`, tested by `bar/test/run.sh`). `show` counts the packets it refuses. |
 | `jaw/`, `jawcheck/` | **Moved to [Servo-Sensor-board](https://github.com/schubbydoo/Servo-Sensor-board)** (2026-11-26): the servo/sensor remote's firmware. `flash.sh`, `send.sh` and `monitor.sh` here still know the `jaw` target's MAC; that repo has its own copies. |
-| `strangertest/` | **For a spare C3 only.** Plays an unknown board, to test what the bar and the bridge accept. Not run yet. See "Testing with a stranger". |
+| `strangertest/` | **For a spare C3 only.** Plays an unknown board, to test what the bar and the bridge accept. Run 2026-12-02. See "Testing with a stranger". |
 | `bridge/` | The SFX Box's radio — serial ⇄ ESP-NOW, to one or more props. **Working for the bar and the servo board.** **v2 flashed 2026-11-30 (f6068f1):** boards added and dropped at runtime, unknown boards kept apart. It passed its direct checks, and the bar and the Yeti both work through the SFX Box's current app. See below. The version before it was 4dff6ef. |
 
 ---
@@ -131,7 +131,7 @@ It proves the logic. It does **not** prove the sketch compiles on the real ESP32
 
 `strangertest/` runs on a **spare C3** and plays a board that nobody knows. It checks, on real radios, that the bar
 ignores everyone but its bridge, and that the bridge never shows a stranger's words as the bar's. **Written
-2026-11-30; not run yet.** Its radio stays off until it is told to send. It never sends to the Yeti directly, and
+2026-11-30; run 2026-12-02.** Its radio stays off until it is told to send. It never sends to the Yeti directly, and
 `flash.sh` won't put it on the bar, the bridge or the Yeti. The commands are in the sketch's header.
 
 Use a bare C3 with its antenna fitted, plugged into the box. Its MAC is in its name under `/dev/serial/by-id/`.
@@ -185,6 +185,12 @@ A flood also uses up radio time, so a late or lost message doesn't prove that th
 without the flood, then with the board further away, before blaming the firmware.
 
 Afterwards, **unplug the spare**. Its radio also goes off when it restarts.
+
+**Stopping a flood early:** closing `send.sh` on the workstation does **not** stop its script on the box, which keeps
+the spare's port and keeps sending flood commands. Stop that script on the box (`pgrep -f <the spare's MAC>`), then
+run `./send.sh c3:<MAC> stop`.
+
+**Run 2026-12-02: passed** (`docs/09-bridge-peers-review.md` §10).
 
 ---
 

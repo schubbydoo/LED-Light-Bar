@@ -285,3 +285,18 @@ list. Its ID in the box's records is `ss5fb428`, and the user has named it "Yeti
 server. **Next, in order:** the unknown-board test (`firmware/README.md`, "Testing with a stranger"; the spare C3 hasn't
 been flashed), then the user decides whether to turn on adding boards. The Yeti's rename needs a separate time, agreed
 with everyone. Merge `claude/stranger-test` after the test passes. If it fails, ask the user first.
+
+## 10. Unknown-board test, 2026-12-02
+
+Run with `strangertest` on the user's spare C3 (44:B1:76:5F:B9:C8, `ss5fb9c8`), as in `firmware/README.md`. The output
+is in `~/yeti-baseline/stranger-*.txt`. There were no undervoltage warnings during it.
+
+| Part | Result |
+|---|---|
+| 1. With the service stopped, the stranger sent to the bar and the bridge | **Passed.** Every unicast was `delivered`. The bar ignored `st` and `set yellow 0.41`: its only replies were to the bridge, and `y` stayed 0.40. The bridge passed on the real hello once, as `new> 44:B1:76:5F:B9:C8 hello ...`, and showed one `other` line. It hid the other 7 fake lines and refused 251 bytes. No fake text reached the host. The Yeti ignored the broadcast hello |
+| 2. 1,237 noise packets in 25 s | **Passed.** The bar answered 4 of 4 `st` and the Yeti 4 of 4 `caps`, with none lost and no restarts. 939 were counted as not shown; the rest arrived before or during the bridge's restart |
+| 3. With the service running, hello floods while the show was opened and a greeting played (box logs) | **Passed.** Both tracks loaded (`— loaded`), the greeting was cued, and the Yeti answered `caps`. The bridge showed `new>` about every 10 s, and the box never added it. Its `.stats`: 104 sent, 0 failed, 0 lost, 3,911 not shown. **The user's judgement of the light is still to come** |
+
+**Two notes for next time:** closing a `send.sh` running on the workstation leaves its script running on the box, still
+holding the board's port. Stop that script on the box, then send the board `stop`. Also, broadcasts are never
+confirmed, so part 3 can't show that the bar received the flood.
