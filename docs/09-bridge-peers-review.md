@@ -335,3 +335,8 @@ its bridge ID, so it stays.
 **Passed. The Yeti is `ss5fb428` on the bridge for good.** The `@jaw` refusal and the list-after-restart check weren't
 repeated for the second rename. It uses the same code path as the first, which passed both. The box compares its records
 with the bridge's list each time the service starts, so the next restart checks that the saved list is right.
+
+**Follow-up, 14:29:** after the service restarted (SFX Box `2a1342c`), the Hardware card read "Bridge: v2 · 2/16 boards ·
+matches", with nothing in red, and `.stats` showed `ss5fb428 ok 1 failed 0`. That confirms the second rename was saved.
+At the user's request, the SFX Box session then removed the **Use ID** and **Undo rename** buttons and their web route.
+The rename can now be run only through the box's MCP command. Adding boards stays off.
