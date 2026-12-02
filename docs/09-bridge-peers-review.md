@@ -300,3 +300,38 @@ is in `~/yeti-baseline/stranger-*.txt`. There were no undervoltage warnings duri
 **Two notes for next time:** closing a `send.sh` running on the workstation leaves its script running on the box, still
 holding the board's port. Stop that script on the box, then send the board `stop`. Also, broadcasts are never
 confirmed, so part 3 can't show that the bar received the flood.
+
+## 11. The Yeti's rename, 2026-12-02
+
+The user pressed **Use ID** on the Hardware page at about 14:08, with no show running and the Yeti on. The box logged
+`renamed jaw to ss5fb428; 2 sensor names changed`, and nothing was left pending. Checks reported by the SFX Box
+session, with `sfx-box` stopped (with the user's OK) and the bridge's port opened directly. Opening the port restarted
+the bridge, so the `.stats` counts below start from 0.
+
+| Check | Result |
+|---|---|
+| `.ver` | `-> bridge v=2 peers=2/16 line=240` |
+| `.peer list`, after the restart | `bar F0:9E:9E:B2:A8:28`, `ss5fb428 44:B1:76:5F:B4:28`, `peers end n=2`. **The rename survived the restart** |
+| `.stats` after 2 sends | sent ok 2, failed 0; bar ok 0; ss5fb428 ok 2, failed 0; lost 0, too long 0, unknown not shown 0; usb lines lost 0, late 0, stray 0, radio restarts 0; peer list: saved |
+| `@jaw st` | `-> unknown prop @jaw — known: bar ss5fb428`. The old name is gone |
+| `@ss5fb428 caps` | `-> ok @ss5fb428`, then `ss5fb428> caps dev=jaw v=1 servos=4 driven=4 sensors=2 sens=00 id=ss5fb428 alias=Yeti1` |
+| Service restarted at 14:13 | Its `.stats` has an `ss5fb428 ok 2 failed 0` row, and `caps` answers every 10 s under `ss5fb428` |
+
+The alias `Yeti1` was set by the user earlier and has nothing to do with the rename. `dev=jaw` is the board's type, not
+its bridge ID, so it stays.
+
+**Then, with the show and the Yeti (14:15–14:21):**
+
+| Check | Result |
+|---|---|
+| Sensors, show closed | Sensor 1 alone, sensor 2 alone and both together each arrived as `ss5fb428> ev sensor`, logged as "servo board: sensor N active/clear" |
+| Show push (14:15:41) | `Yeti: loaded 'nervous Ah hello there friend I am Yeti.wav' as clip 9031 … — loaded`. The Tiki (bar) track loaded too, and a second Yeti push (clip 325) loaded after the first greeting |
+| Cue | "Yeti Speaks" fired twice, `tripped by ss5fb428:both`, each time `cued clip 9031 at 0.000s (lead -40ms)` with a release at the end. The user confirmed the mouth moved both times |
+| `.stats` at show close (14:17:08) | sent ok 95, failed 0; bar ok 24; ss5fb428 ok 71, failed 0; lost 0, too long 0, unknown not shown 0; usb lines lost 0 |
+| Yeti power cycle | `caps` came back as `ss5fb428> … id=ss5fb428 alias=Yeti1` |
+| **Undo rename** (about 14:19:54) | The bridge and the box went back to `jaw`. The sensor names went back to `jaw:1only` and `jaw:both`, `caps` answered as `jaw> … alias=Yeti1`, and nothing was left pending |
+| **Second rename** (about 14:20:57) | Back to `ss5fb428`, with 2 sensor names changed. `caps` answers as `ss5fb428>`, and nothing is pending |
+
+**Passed. The Yeti is `ss5fb428` on the bridge for good.** The `@jaw` refusal and the list-after-restart check weren't
+repeated for the second rename. It uses the same code path as the first, which passed both. The box compares its records
+with the bridge's list each time the service starts, so the next restart checks that the saved list is right.
