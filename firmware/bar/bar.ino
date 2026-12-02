@@ -76,7 +76,6 @@
 #include <WiFi.h>
 #include <esp_now.h>
 #include <esp_wifi.h>
-#include "link_logic.h"
 
 #define DATA_PIN      D10
 
@@ -165,90 +164,12 @@ CRGB leds[MAX_LEDS];
 // radio too, with no second protocol to keep in step and no second parser to
 // drift. `amb water` typed at the bridge does exactly what `amb water` typed
 // here does.
-//
-// Both ends must be on the same channel. Neither is associated with an access
-// point, so nothing negotiates it — it is fixed at both ends and must match.
-// A mismatch is not an error: the send succeeds and the delivery callback
-// reports failure, which reads as "the other board is off".
 // ---------------------------------------------------------------------------
-static uint8_t PEER_BRIDGE[6] = {0xF0, 0x9E, 0x9E, 0xB2, 0x3D, 0x38};
-static const uint8_t LINK_CHANNEL = 1;
-static bool linkUp = false;
+// The radio itself — the pairing, the ID and alias, the reply queue, and which
+// packets are taken — is in link.h, so its tests can run on a PC.
+#include "link.h"
 
-static void handleLine(String line);          // fwd
-
-// Set whenever a handler has already answered by air, so the generic ack below
-// does not fire a second packet on its heels.
-//
-// ESP-NOW sends are asynchronous. Queuing a second before the first has
-// completed loses BOTH — which showed up as `st` replying perfectly over serial
-// and saying nothing at all over the radio, while the delivery callback still
-// reported success. One reply per received line.
-static bool linkReplied = false;
-
-// Mark a line answered without answering. Some commands must NOT reply: a
-// track load is 28 chunks and a position update arrives every 2s, and acking
-// those floods the link — which is not merely noisy, it LOSES packets, because
-// ESP-NOW sends are asynchronous and one queued on top of another takes both
-// down. The first track push failed exactly this way: all 28 chunks arrived and
-// the `trk end` confirmation was lost among the acks they provoked.
-static void linkQuiet() { linkReplied = true; }
-
-// Never more than MAX_LINE bytes. Only `ack <line>` can reach that (4 bytes on
-// top of a full line), and losing its tail is harmless. The longest `st` works
-// out at about 219 bytes, so `trk=` and `clip=` at its end are safe. If `st`
-// grows, check it again: the box reads those before a show.
-static void linkSend(const String& s) {
-  if (!linkUp) return;
-  size_t n = s.length();
-  if (n > (size_t)barlink::MAX_LINE) n = barlink::MAX_LINE;
-  esp_now_send(PEER_BRIDGE, (const uint8_t*)s.c_str(), n);
-  linkReplied = true;
-}
-
-// The radio callback runs in WiFi task context, so it must not touch FastLED or
-// block. Copy the line out and let loop() act on it.
-static volatile bool  rxPending = false;
-static char           rxBuf[barlink::MAX_LINE + 1];
-
-// Packets not taken, by reason. `show` prints them. Written only by the callback.
-static volatile uint32_t rxNotBridge = 0, rxBadLength = 0, rxBusy = 0;
-
-// ONLY OUR BRIDGE IS OBEYED, and that is checked before the one-line buffer is
-// touched. ESP-NOW hands us any unencrypted packet on the channel, broadcasts
-// included, so without this a servo board announcing itself with `hello` would
-// be acked as a command and could cost us a cue. See link_logic.h.
-static void onRecv(const esp_now_recv_info_t* info, const uint8_t* data, int len) {
-  switch (barlink::judge(info->src_addr, PEER_BRIDGE, len, rxPending)) {
-    case barlink::RX_NOT_BRIDGE: rxNotBridge = rxNotBridge + 1; return;
-    case barlink::RX_BAD_LENGTH: rxBadLength = rxBadLength + 1; return;
-    case barlink::RX_BUSY:       rxBusy = rxBusy + 1;           return;  // drop rather than tear a line
-    case barlink::RX_TAKE:       break;
-  }
-  memcpy(rxBuf, data, len);
-  rxBuf[len] = 0;
-  rxPending = true;
-}
-
-static void linkBegin() {
-  WiFi.mode(WIFI_STA);
-  WiFi.disconnect();
-  esp_wifi_set_channel(LINK_CHANNEL, WIFI_SECOND_CHAN_NONE);
-  if (esp_now_init() != ESP_OK) {
-    Serial.println(F("ESP-NOW init FAILED — serial still works"));
-    return;
-  }
-  esp_now_register_recv_cb(onRecv);
-  esp_now_peer_info_t peer = {};
-  memcpy(peer.peer_addr, PEER_BRIDGE, 6);
-  peer.channel = LINK_CHANNEL;
-  peer.encrypt = false;
-  if (esp_now_add_peer(&peer) != ESP_OK) {
-    Serial.println(F("could not add bridge as peer"));
-    return;
-  }
-  linkUp = true;
-}
+static void handleLine(String line, const ident::Origin& from);          // fwd
 
 // ---------------------------------------------------------------------------
 // Ambience — the light equivalent of the ambient audio voice.
@@ -1016,6 +937,7 @@ void setup() {
   FastLED.setBrightness(P.brightness);
   buildGamma();
   random16_set_seed((uint16_t)esp_random());
+  loadIdentity();                            // before the radio: its callback reads the pairing
   linkBegin();
 
   Serial.println();
@@ -1038,6 +960,7 @@ void setup() {
   Serial.print  (F("LED cap  : ")); Serial.print(P.maxMA);
   Serial.println(F(" mA at 5 V — `pwr` for the estimate against a meter"));
   Serial.print  (F("my MAC   : ")); Serial.println(WiFi.macAddress());
+  printIdentity();
   Serial.print  (F("link     : "));
   Serial.println(linkUp ? F("ESP-NOW up, ch 1") : F("DOWN — serial only"));
   Serial.println(F("commands : show | set <k> <v> | amb <name> | speak <s> |"));
@@ -1079,8 +1002,9 @@ static void showParams() {
   Serial.print(F("env (live)    ")); Serial.println(env, 3);
   Serial.print(F("rx refused    ")); Serial.print(rxNotBridge);
   Serial.print(F(" not from the bridge, ")); Serial.print(rxBadLength);
-  Serial.print(F(" bad length, ")); Serial.print(rxBusy);
+  Serial.print(F(" bad length or control character, ")); Serial.print(rxBusy);
   Serial.println(F(" while busy"));
+  printIdentity();
 }
 
 static bool setParam(const String& k, float v) {
@@ -1218,7 +1142,13 @@ static bool refuseBadLength(float px, const char* what) {
   return true;
 }
 
-static void handleLine(String line) {
+// What this bar HAS, as opposed to what it is doing: its type, and how many pixels
+// it is set to. `id` and `alias` are last, as on the servo board.
+static String capsLine() {
+  return "caps dev=bar v=1 leds=" + String(P.numLeds) + " " + idFields();
+}
+
+static void handleLine(String line, const ident::Origin& from) {
   line.trim();
   if (!line.length()) return;
   int sp = line.indexOf(' ');
@@ -1227,6 +1157,8 @@ static void handleLine(String line) {
   rest.trim();
 
   if (verb == "show" || verb == "get") { showParams(); return; }
+  if (verb == "caps") { linkReply(capsLine()); return; }
+  if (linkCommand(verb, rest, from)) return;
 
   // A one-line state summary, and the only reply that goes back over the radio.
   //
@@ -1291,6 +1223,7 @@ static void handleLine(String line) {
                + (playing ? " playing@" + String(trackPosMs()) : " idle");
     Serial.println(out);
     linkSend(out);
+    linkReply("st " + idFields());           // its own line: the first has no room left
     return;
   }
 
@@ -1371,7 +1304,10 @@ static void handleLine(String line) {
 
   if (verb == "help") {
     Serial.println(F("show                 every live parameter (serial only)"));
-    Serial.println(F("st                   one-line state, answers over the radio"));
+    Serial.println(F("st                   state, answers over the radio (then st id=...)"));
+    Serial.println(F("caps                 type, pixels, id and alias"));
+    Serial.println(F("alias [text]         this bar's name, up to 32 bytes, saved at once"));
+    Serial.println(F("unpair               stop obeying its bridge (pair: radio only)"));
     Serial.println(F("pwr                  estimated draw vs the cap, over the radio"));
     Serial.println(F("set <key> <value>    change one (see show for keys)"));
     Serial.println(F("amb <fire|water|storm|lamp>"));
@@ -1630,12 +1566,21 @@ static void handleLine(String line) {
   Serial.println("? " + verb + "  (try: help)");
 }
 
+// A line that is too long is refused whole. Cutting it short would act on half of it.
 static void pollSerial() {
   static String buf;
+  static bool tooLong = false;
+  static const ident::Origin usb = {ident::FROM_USB, {0, 0, 0, 0, 0, 0}};
   while (Serial.available()) {
     char c = (char)Serial.read();
-    if (c == '\n' || c == '\r') { handleLine(buf); buf = ""; }
-    else if (buf.length() < 80)  buf += c;
+    if (c == '\n' || c == '\r') {
+      if (tooLong) Serial.println(F("err: line over 240 bytes, ignored"));
+      else         handleLine(buf, usb);
+      buf = "";
+      tooLong = false;
+    }
+    else if (buf.length() < ident::MAX_LINE) buf += c;
+    else tooLong = true;
   }
 }
 
@@ -1646,25 +1591,8 @@ void loop() {
   pollSerial();
 
   // A line off the radio. Same parser, same effect — the transport is not the
-  // renderer's business. The ack is what lets the box know a cue landed, which
-  // a one-way 433 channel could never do.
-  if (rxPending) {
-    String line(rxBuf);
-    rxPending = false;
-    // Echo the verb, not the payload. A track chunk is ~215 characters and
-    // there are 28 of them; echoing the lot is 6 kB of USB traffic during the
-    // one operation that must not be interrupted.
-    if (line.startsWith("trk d ")) {
-      Serial.print(F("rf> ")); Serial.println(line.substring(0, 12));
-    } else {
-      Serial.print(F("rf> ")); Serial.println(line);
-    }
-    linkReplied = false;
-    handleLine(line);
-    // Only ack when the command did not already answer for itself. `st` sends
-    // its own state; everything else gets this.
-    if (!linkReplied) linkSend("ack " + line);
-  }
+  // renderer's business. Before the frame check, so a reply is never held for a frame.
+  linkService(handleLine);
 
   uint32_t nowUs = micros();
   if (nowUs - lastUs < FRAME_US) return;

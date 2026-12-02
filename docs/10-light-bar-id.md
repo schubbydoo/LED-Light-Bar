@@ -8,8 +8,9 @@ The SFX Box design already planned for this: "The light bar is a peer like any o
 later" (`sfx-box-standalone-board-design.md` §2a). This document is that later. It follows the Yeti's rules
 (§2a, §8b, `docs/09-bridge-peers-review.md`) and changes only what has to differ for the bar.
 
-**Status: proposal.** Nothing is built or flashed. It needs the SFX Box session's agreement on the parts it parses
-(§2, §3), and the servo-board session's check that the rules match its board's.
+**Status:** §2 (the bar) is built and tested on the PC, not flashed. The servo-board session checked §1–§2 against its
+board's rules (2026-12-02) and agreed with `dev=bar`. §3 (the bridge) isn't built. The SFX Box session's review of
+§2–§4 is still to come, and it builds nothing until the user says go.
 
 ## 1. The ID and the alias
 
@@ -32,15 +33,26 @@ came from, because the two must stay in step.
   on the Yeti, so an empty alias is harmless.
 - **`st`** is unchanged, and the bar then sends a second line, `st id=lbb2a828 alias=<alias>`, the same as the Yeti
   does. The bar's `st` line is already long, so the alias can't go on it.
-- **`alias <text>`**, saved to NVS straight away (it isn't a tuning parameter, so it doesn't wait for `save`, and
-  `forget` doesn't clear it).
+- **`alias <text>`**, saved to NVS straight away (it isn't a tuning parameter, so it doesn't wait for `save`).
+- **The pairing and the alias live in their own NVS namespace, `barid`**, apart from the parameters' `bar`. So
+  `forget` (which clears `bar`) never unpairs the bar or drops its alias. Tested: forget, restart, still paired with
+  the alias kept.
 - **Pairing:** `pair <id>`, `unpair`, and an unpaired bar broadcasts `hello dev=bar id=lbb2a828 alias=... v=2`, at boot
   and every 30 s, the same as the Yeti. The same rules apply: a paired bar takes lines only from its bridge; an unpaired
   one takes only `pair`; an `unpair` is saved and survives a restart; it stops listening once the reply has gone or
   after 1 s.
 - **Today's bar starts out paired** with today's bridge (F0:9E:9E:B2:3D:38), but only this bar and only if nothing was
   ever saved. That's the same exception the Yeti has. Any other bar starts unpaired and says hello.
+- **Received lines with a control character are now refused whole**, as on the Yeti (`lineOk`). The bridge already
+  refuses such lines from the box, and track chunks are base64, so nothing the box sends today is affected.
+- **Replies go through the Yeti's send queue** (one in flight, 25 ms apart), because `st` is now two lines.
+- **USB lines up to 240 bytes** (was 80); a longer one is refused whole, not cut short.
 - Everything else (tracks, cue, fire, settings, `save`/`forget`) is unchanged.
+
+**How it's built:** `firmware/bar/ident.h` is a copy of the servo board's, differing only in `ID_PREFIX` and
+`FIRST_BOARD`. The radio code moved from `bar.ino` into `firmware/bar/link.h`, ported from the Yeti's `jaw.ino`, so
+`bar/test/run.sh` runs it on a PC (25 groups, ported from the Yeti's tests, with ASan and UBSan). Deliberate bugs: 19
+of 21 caught. The two missed are second checks that can only matter with two threads, as on the Yeti.
 
 **After this flash the bar works exactly as today**: it's still `bar` on the bridge, and today's bridge and box don't
 send it anything new. It can be flashed and checked on its own.
@@ -88,6 +100,9 @@ bridge's v2 is f6068f1.
 
 1. **`dev=bar`, or something more general** like `dev=pixel`, in case a second kind of light board comes along? I
    propose `bar`: it's the command set, and that's what the box already calls it.
-2. **The bar's alias to start with:** the box's current name for it ("Tiki"?). The box sets it after the rename.
+2. **The bar's alias to start with — answered by the user: "Light bar".** "Tiki mouth, Tiki, whatever the prop is or
+   what I want to use to identify it is an alias. Same goes for the servo boards." So the default alias names the
+   kind of device, and the user renames it per prop or season. The firmware keeps the Yeti's rule (no alias until one
+   is set). The box shows "Light bar" for an empty one and sets it with `alias` when it adds the board or renames it.
 3. **Should the box ever send untagged lines after step 3?** I propose no. The bridge keeps routing them for rollback
    only.
