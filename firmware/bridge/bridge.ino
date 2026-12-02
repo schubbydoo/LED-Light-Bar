@@ -60,18 +60,25 @@
   ---------------------------------------------------------------------------
   ADDING AND DROPPING PROPS   (docs/09-bridge-peers-review.md)
 
-      .ver                    -> bridge v=2 peers=2/16 line=240
+      .ver                    -> bridge v=3 peers=2/16 line=240
       .peer add <id> <mac>    add a prop, or RENAME the one with that MAC
       .peer drop <id>         its queued lines are deleted too
       .peer list              one `-> peer <id> <mac>` each, then `-> peers end n=<n>`
 
   Answers are `-> peer ok ...` or `-> peer err <reason> ...`. The list is kept in
-  flash and written only when it changes. The bar is always entry 0.
+  flash and written only when it changes.
+
+  THE BAR IS ALWAYS ENTRY 0, so it is always the FIRST line of `.peer list`. Its MAC
+  is compiled in. Since v3 it can be renamed like any board (`.peer add lbb2a828
+  <its MAC>`, and `.peer add bar <its MAC>` undoes that), but it cannot be dropped.
+  A line with no `@` still goes to entry 0, whatever it is called, so a box that
+  has not moved to IDs keeps working.
 
   A board that is not on the list is never shown as the bar, and its text is never
   printed, except a checked hello:
 
-      new> <mac> hello dev=jaw id=<id> alias=<alias> v=2
+      new> <mac> hello dev=jaw id=<ss id> alias=<alias> v=2
+      new> <mac> hello dev=bar id=<lb id> alias=<alias> v=2
       new> <mac> other                    something else was heard from it
 
   Both are limited, so a noisy board cannot flood the port. `.peer add` only lets
@@ -169,10 +176,11 @@ static void emit(bridge::Line& l) { if (!tryEmit(l)) usbDropped++; }
 
 static void say(const char* text) { bridge::Line l; l.s(text); emit(l); }
 
-// " @name" for every prop but the bar, whose replies stay exactly as they have
-// always been: the SFX Box may be matching on "-> ok".
+// " @name" for every prop but the bar while it is still called `bar`, whose replies
+// stay exactly as they have always been: the SFX Box may be matching on "-> ok".
+// Once the bar is renamed to its ID (v3), it is tagged like any board.
 static void addTag(bridge::Line& l, int peer) {
-  if (peer != 0) l.s(" @").s(peers[peer].name);
+  if (peer != 0 || strcmp(peers[0].name, "bar")) l.s(" @").s(peers[peer].name);
 }
 
 // ---------------------------------------------------------------------------
@@ -503,9 +511,9 @@ static void peerAdd(const char* id, const char* macText) {
 }
 
 static void peerDrop(const char* id) {
-  if (!strcmp(id, "bar")) { peerError("reserved", id); return; }
   int i = bridge::findName(peers, id);
   if (i < 0)       { peerError("unknown", id); return; }
+  if (i == 0)      { peerError("reserved", id); return; }   // the bar compiled into this bridge
   if (peerBusy(i)) { peerError("busy", id); return; }
 
   bridge::Peer before = peers[i];
@@ -635,7 +643,7 @@ static void bridgeCommand(char* line) {
     printPeerTable();
   } else if (!strcmp(line, ".ver")) {
     bridge::Line l;
-    l.s("-> bridge v=2 peers=").u((uint32_t)bridge::countPeers(peers)).c('/').u(bridge::MAX_PEERS)
+    l.s("-> bridge v=3 peers=").u((uint32_t)bridge::countPeers(peers)).c('/').u(bridge::MAX_PEERS)
      .s(" line=").u(bridge::MAX_LINE);
     emit(l);
   } else if (!strncmp(line, ".peer", 5) && (!line[5] || bridge::isBlank(line[5]))) {

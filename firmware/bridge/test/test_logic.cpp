@@ -208,8 +208,24 @@ static void test_plan_add() {
   CHECK(!strcmp(err(t, "bar", X), "reserved"));
   CHECK(!strcmp(err(t, "new", X), "reserved"));
   CHECK(!strcmp(err(t, "jaw", X), "reserved"));                     // only the Yeti is jaw
-  CHECK(!strcmp(err(t, "a", "F0:9E:9E:B2:A8:28"), "reserved"));     // the bar cannot be renamed
-  CHECK(!strcmp(err(t, "bar", "F0:9E:9E:B2:A8:28"), "reserved"));
+  CHECK(!strcmp(err(t, "bar", "44:B1:76:5F:B4:28"), "reserved"));   // not even the Yeti
+  CHECK(!strcmp(err(t, "jaw", "F0:9E:9E:B2:A8:28"), "reserved"));   // nor the bar
+
+  // v3: entry 0, the bar, can be renamed in place, and back.
+  p = planAdd(t, "bar", "F0:9E:9E:B2:A8:28", OWN, m);
+  CHECK(!p.err && p.kind == ADD_SAME && p.slot == 0);
+  p = planAdd(t, "lbb2a828", "F0:9E:9E:B2:A8:28", OWN, m);
+  CHECK(!p.err && p.kind == ADD_RENAME && p.slot == 0);
+  CHECK(!strcmp(err(t, "jaw", "F0:9E:9E:B2:A8:28"), "reserved"));
+  CHECK(!strcmp(err(t, "jaw", "f0:9e:9e:b2:a8:28"), "reserved"));
+  Peer r[MAX_PEERS];
+  memcpy(r, t, sizeof r);
+  setPeer(r[0], "lbb2a828", BAR);
+  p = planAdd(r, "bar", "F0:9E:9E:B2:A8:28", OWN, m);               // the undo
+  CHECK(!p.err && p.kind == ADD_RENAME && p.slot == 0);
+  CHECK(!strcmp(err(r, "bar", X), "reserved"));                     // `bar` stays the bar's
+  CHECK(!strcmp(err(r, "lbb2a828", X), "name-used"));
+  CHECK(!strcmp(err(t, "jaw", "F0:9E:9E:B2:A8:28"), "reserved"));
 
   setPeer(t[5], "ss000009", (const uint8_t*)"\x02\0\0\0\0\x09");
   CHECK(!strcmp(err(t, "ss000009", X), "name-used"));
@@ -247,6 +263,20 @@ static void test_saved_list() {
   b = s; b.peer[4].name[0] = 'x';                     CHECK(!loadPeers(b, BAR, t));   // all-zero MAC
   b = s; setPeer(b.peer[4], "x", BAR);
   CHECK(loadPeers(b, BAR, t) && findName(t, "x") < 0);              // that board is the bar now
+
+  // v3: entry 0's saved name is kept, but only for the bar compiled in.
+  CHECK(loadPeers(s, BAR, t) && !strcmp(t[0].name, "bar"));         // saved for another MAC
+  b = s; setPeer(b.peer[0], "lbb2a828", BAR);
+  CHECK(loadPeers(b, BAR, t) && !strcmp(t[0].name, "lbb2a828") && sameMac(t[0].mac, BAR));
+  b = s; setPeer(b.peer[0], "lbb2a828", oldBar);
+  CHECK(loadPeers(b, BAR, t) && !strcmp(t[0].name, "bar"));         // a new bar starts as `bar`
+  b = s; setPeer(b.peer[0], "Bad", BAR);       CHECK(loadPeers(b, BAR, t) && !strcmp(t[0].name, "bar"));
+  b = s; setPeer(b.peer[0], "new", BAR);       CHECK(loadPeers(b, BAR, t) && !strcmp(t[0].name, "bar"));
+  b = s; setPeer(b.peer[0], "jaw", BAR);       CHECK(loadPeers(b, BAR, t) && !strcmp(t[0].name, "bar"));
+  b = s; memset(b.peer[0].name, 'a', NAME_SIZE); memcpy(b.peer[0].mac, BAR, 6);
+  CHECK(loadPeers(b, BAR, t) && !strcmp(t[0].name, "bar"));         // no NUL
+  b = s; setPeer(b.peer[0], "ss5fb428", BAR);                       // a name another entry has
+  CHECK(!loadPeers(b, BAR, t));
 }
 
 static bool HELLO(const std::string& s) { return helloOk(s.data(), (int)s.size(), YETI_MAC); }
@@ -271,6 +301,17 @@ static void test_hello() {
   CHECK(!HELLO(a + "%0A v=2") && !HELLO(a + "%7F v=2") && !HELLO(a + "%00 v=2"));
   CHECK(!HELLO(a + "% v=2") && !HELLO(a + "%2 v=2") && !HELLO(a + "%GG v=2"));
   CHECK(!helloOk("hello dev=jaw id=ss5fb428 alias=%2", 34, YETI_MAC));   // ends inside an escape
+
+  // v3: a light bar says hello as dev=bar with an `lb` ID. Type and prefix must agree.
+  auto BARHELLO = [](const std::string& x) { return helloOk(x.data(), (int)x.size(), BAR); };
+  CHECK(BARHELLO("hello dev=bar id=lbb2a828 alias= v=2"));
+  CHECK(BARHELLO("hello dev=bar id=lbf09e9eb2a828 alias=Light%20bar v=2"));
+  CHECK(!BARHELLO("hello dev=bar id=ssb2a828 alias= v=2") && !BARHELLO("hello dev=jaw id=lbb2a828 alias= v=2"));
+  CHECK(!BARHELLO("hello dev=bar id=lb5fb428 alias= v=2"));          // not the MAC that sent it
+  CHECK(!BARHELLO("hello dev=lamp id=lbb2a828 alias= v=2") && !BARHELLO("hello dev=ba id=lbb2a828 alias= v=2"));
+  // The bridge cannot know a board's type from its MAC: what it checks is that the
+  // ID is the sender's own, with the prefix its claimed type uses.
+  CHECK(HELLO("hello dev=bar id=lb5fb428 alias= v=2"));
 }
 
 static void test_limiter() {

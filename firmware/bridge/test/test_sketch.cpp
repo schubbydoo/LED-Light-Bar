@@ -355,7 +355,7 @@ static void scenario_add_list_drop() {
   reboot(); fresh();
   int puts = g_flash.puts;
   cmd(".ver");
-  CHECK(Serial.out == "-> bridge v=2 peers=2/16 line=240\r\n");
+  CHECK(Serial.out == "-> bridge v=3 peers=2/16 line=240\r\n");
 
   Serial.out.clear();
   cmd(".peer add ss334455 02:11:22:33:44:55");
@@ -393,7 +393,7 @@ static void scenario_add_list_drop() {
   CHECK(has("-> peer err unknown ss334455"));
 
   Serial.out.clear();
-  cmd(".peer add bar 02:00:00:00:00:01"); cmd(".peer add x F0:9E:9E:B2:A8:28");
+  cmd(".peer add bar 02:00:00:00:00:01"); cmd(".peer add jaw F0:9E:9E:B2:A8:28");
   cmd(".peer add jaw 02:00:00:00:00:01"); cmd(".peer drop bar"); cmd(".peer add new 02:00:00:00:00:01");
   CHECK(times("-> peer err reserved") == 5);
   cmd(".peer add x F0:9E:9E:B2:3D:38");                        // the bridge's own MAC
@@ -431,6 +431,47 @@ static void scenario_rename_and_back() {
   CHECK(has("-> peer ok add jaw") && has("-> ok @jaw"));
   reboot();
   CHECK(has("jaw  44:B1:76:5F:B4:28") && !has("ss5fb428"));
+}
+
+// v3: the bar (entry 0) is renamed like any board, keeps its place, survives a
+// restart, and is never dropped. A line with no `@` still reaches it.
+static void scenario_bar_rename_and_back() {
+  reboot();
+  std::string before = g_flash.data["bridge/peers"];
+  Serial.out.clear();
+  cmd(".peer add lbb2a828 F0:9E:9E:B2:A8:28");
+  CHECK(Serial.out == "-> peer ok add lbb2a828 F0:9E:9E:B2:A8:28\r\n");
+  CHECK(bridge::findName(peers, "lbb2a828") == 0 && bridge::findName(peers, "bar") < 0);
+  CHECK(g_radio.has(BAR_MAC) && g_flash.data["bridge/peers"] != before);
+
+  reboot();                                                     // it was saved
+  Serial.out.clear(); cmd(".peer list");
+  CHECK(Serial.out.find("-> peer lbb2a828 F0:9E:9E:B2:A8:28\r\n") == 0);   // always the first line
+  CHECK(has("-> peers end n=2"));
+
+  fresh(); cmd("@lbb2a828 st"); pump(5);
+  CHECK(has("-> ok @lbb2a828") && g_sent.size() == 1 && toMac(g_sent[0], 0));
+  fresh(); cmd("st"); pump(5);                                // no `@`: entry 0, whatever its name
+  CHECK(has("-> ok @lbb2a828\r\n") && g_sent.size() == 1 && toMac(g_sent[0], 0));   // tagged once renamed
+  fresh(); cmd("@bar st");
+  CHECK(has("unknown prop @bar") && g_sent.empty());
+  fresh(); hear(BAR_MAC, "st amb=fire"); loop();
+  CHECK(has("lbb2a828> st amb=fire\r\n"));
+  Serial.out.clear(); cmd(".stats");
+  CHECK(has("lbb2a828 ok"));
+
+  Serial.out.clear();
+  cmd(".peer drop lbb2a828"); cmd(".peer add bar 02:00:00:00:00:01");
+  CHECK(times("-> peer err reserved") == 2 && bridge::findName(peers, "lbb2a828") == 0);
+
+  Serial.out.clear();
+  cmd(".peer add bar F0:9E:9E:B2:A8:28");                       // the undo
+  CHECK(Serial.out == "-> peer ok add bar F0:9E:9E:B2:A8:28\r\n");
+  CHECK(g_flash.data["bridge/peers"] == before);
+  reboot();
+  CHECK(bridge::findName(peers, "bar") == 0);
+  fresh(); cmd("st"); pump(5);
+  CHECK(Serial.out == "-> ok\r\n");                            // exactly as before the rename
 }
 
 static void scenario_dropped_jaw_stays_dropped() {
@@ -814,6 +855,7 @@ int main() {
   scenario_new_boards();
   scenario_add_list_drop();
   scenario_rename_and_back();
+  scenario_bar_rename_and_back();
   scenario_dropped_jaw_stays_dropped();
   scenario_drop_deletes_queued_lines();
   scenario_no_changes_while_busy();
