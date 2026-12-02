@@ -124,7 +124,7 @@ bridge's v2 is f6068f1.
 Both flashes were approved by the user and arranged with the SFX Box session, with no show running. Records are in
 `~/yeti-baseline/bar-5…6-*.txt` and `bridge-4…5-*.txt`.
 
-**The bar (9ea6059, app only), about 16:40.** Over its USB port, every parameter matched the reading taken before the
+**The bar (9ea6059, app only).** Over its USB port, every parameter matched the reading taken before the
 flash, as did the saved length (144) and the stored track (clip 54387, 990 frames). New: `board: id=lbb2a828 alias=`,
 `bridge: F0:9E:9E:B2:3D:38 (compiled in)`, `caps dev=bar v=1 leds=144 id=lbb2a828 alias=`, and `pair` over USB gave
 `pair err radio-only`. Through the app (SFX Box session, 16:56–16:57):
