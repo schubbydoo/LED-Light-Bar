@@ -193,6 +193,6 @@ with nothing pending.
 
 **Passed. The bar is `lbb2a828` on the bridge.** Still to record: a push and cue through the app.
 
-**Noticed during it:** `st` showed `leds=72`; it was 144 at the flash. The studio strip is 72 LEDs, so somebody set
-the length live. If it was also saved, the outdoor 144-LED strip will come up at 72 and needs `set leds 144` + `save`
-(check with `ends`).
+**Noticed during it:** `st` showed `leds=72`; it was 144 at the flash. That is on purpose (the user, 2026-12-04):
+outdoors the bar ran 144 LEDs; indoors the extra 72-LED strip is unplugged, so the user set the length to 72. When the
+extra strip goes back on, set `set leds 144` + `save` and check it with `ends`.
