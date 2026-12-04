@@ -171,3 +171,28 @@ the rename, the undo, the rollback mismatch and `@lbb2a828` tagging, against a f
 - A push and cue.
 - `.stats`.
 - Then undo it and rename it again.
+
+## 9. The bar's rename, 2026-12-02
+
+The user approved the rename and stopping `sfx-box`. The SFX Box session ran it with `boards.rename_board(board="bar")`
+from a script on the box, with `sfx-box` stopped. The full output is in `~/bar-rename-check.txt` on the box.
+
+The order: rename, checks, bridge restart; undo, checks, restart; rename again, checks, restart.
+
+| Check | Renamed to `lbb2a828` (both times) | After the undo (`bar`) |
+|---|---|---|
+| `.ver` | `v=3 peers=2/16 line=240` | — |
+| `.peer list` | `-> peer lbb2a828 F0:9E:9E:B2:A8:28` **first**, then ss5fb428, n=2. Unchanged after each restart | `bar` first |
+| The old name | `@bar st` → `-> unknown prop @bar — known: lbb2a828 ss5fb428` | `@lbb2a828 st` → unknown prop (known: bar ss5fb428) |
+| The current name | `@lbb2a828 st` → `-> ok @lbb2a828`, `lbb2a828> st amb=fire … trk=990 clip=54387 idle`, `lbb2a828> st id=lbb2a828 alias=Light%20bar` | `@bar st` → untagged `-> ok`, then `bar> st …` and `bar> st id=lbb2a828 alias=Light%20bar` |
+| `.stats` | sent ok 4, failed 0; `lbb2a828 ok 4 failed 0`; nothing lost | `bar ok 4 failed 0` |
+
+Every check after a restart said "matches". `sfx-box` was restarted at 18:26, and its startup Check showed `lbb2a828 ok
+1 failed 0 | ss5fb428 ok 1 failed 0`. The box's config: the bar's record has bridge_id=lbb2a828 and alias "Light bar",
+with nothing pending.
+
+**Passed. The bar is `lbb2a828` on the bridge.** Still to record: a push and cue through the app.
+
+**Noticed during it:** `st` showed `leds=72`; it was 144 at the flash. That is on purpose (the user, 2026-12-04):
+outdoors the bar ran 144 LEDs; indoors the extra 72-LED strip is unplugged, so the user set the length to 72. When the
+extra strip goes back on, set `set leds 144` + `save` and check it with `ends`.
