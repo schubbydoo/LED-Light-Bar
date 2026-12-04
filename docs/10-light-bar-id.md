@@ -191,7 +191,10 @@ Every check after a restart said "matches". `sfx-box` was restarted at 18:26, an
 1 failed 0 | ss5fb428 ok 1 failed 0`. The box's config: the bar's record has bridge_id=lbb2a828 and alias "Light bar",
 with nothing pending.
 
-**Passed. The bar is `lbb2a828` on the bridge.** Still to record: a push and cue through the app.
+**Passed. The bar is `lbb2a828` on the bridge.**
+
+**Through the app, 2026-12-04:** the user ran a Live greeting after the rename, and it worked as expected (the user's
+report; the box journal's push and cue lines may be added here when sfx-box sends them).
 
 **Noticed during it:** `st` showed `leds=72`; it was 144 at the flash. That is on purpose (the user, 2026-12-04):
 outdoors the bar ran 144 LEDs; indoors the extra 72-LED strip is unplugged, so the user set the length to 72. When the
