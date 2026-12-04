@@ -191,7 +191,25 @@ Every check after a restart said "matches". `sfx-box` was restarted at 18:26, an
 1 failed 0 | ss5fb428 ok 1 failed 0`. The box's config: the bar's record has bridge_id=lbb2a828 and alias "Light bar",
 with nothing pending.
 
-**Passed. The bar is `lbb2a828` on the bridge.** Still to record: a push and cue through the app.
+**Passed. The bar is `lbb2a828` on the bridge.**
+
+**Through the app, 2026-12-04:** the user ran a Live greeting after the rename, and it worked as expected (the user's
+report). The box journal (sfx-box 005088b) shows two greetings, each pushed, cued and released, with **0 failed
+sends to `@lbb2a828`** since 16:30:
+
+| Time | What |
+|---|---|
+| 17:46:06.620 | Press 1: the bar held clip 0, so the box pushed clip 2550 ("Hey there good lookin"), look fire/solid |
+| 17:46:08.239 | Loaded: 90 frames, 3 words in 1 phrase, ready after 1.6 s |
+| 17:46:09.342 | Cued at 0.000 s (lead −40 ms) |
+| 17:46:13.034 | Pushed the next line from the pool: clip 54387 (990 frames, 55 words in 6 phrases), then released |
+| 17:46:23.150 | Press 2, a different line: the bar held 54387, so the box pushed clip 37706 |
+| 17:46:24.843 | Loaded: 198 frames, 14 words in 2 phrases, ready after 1.7 s |
+| 17:46:25.590 | Cued at 0.000 s (lead −40 ms) |
+| 17:46:31.578 | Reloaded clip 54387 for the next visitor, then released |
+
+In the same period, 299 sends to `@ss5fb428` (the Yeti) failed. They come from the box checking it every 30 s, and
+the Yeti looked switched off. That is unrelated to the bar.
 
 **Noticed during it:** `st` showed `leds=72`; it was 144 at the flash. That is on purpose (the user, 2026-12-04):
 outdoors the bar ran 144 LEDs; indoors the extra 72-LED strip is unplugged, so the user set the length to 72. When the
