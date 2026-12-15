@@ -340,3 +340,22 @@ with the bridge's list each time the service starts, so the next restart checks 
 matches", with nothing in red, and `.stats` showed `ss5fb428 ok 1 failed 0`. That confirms the second rename was saved.
 At the user's request, the SFX Box session then removed the **Use ID** and **Undo rename** buttons and their web route.
 The rename can now be run only through the box's MCP command. Adding boards stays off.
+
+## 12. A second servo board added: ss8f9540, 2026-12-14
+
+The rev A board (XIAO ESP32-S3, MAC 3C:0D:0D:8F:95:40) was added through the app with the user's go at about 14:32, running
+jaw.ino phase 0 (Servo-Sensor-board b0952d2). It was the first add through the box's `boards.add_board` (rules 1, 2 and
+4 above). Taken from the box's journal (the SFX Box session); this repo had no part in it.
+
+- **Hello as received:** `new> 3C:0D:0D:8F:95:40 hello dev=jaw id=ss8f9540 alias= v=2`, at 14:32:02 and 14:32:40.
+- **`.stats` before** (14:30:25): `lbb2a828 ok 0 failed 1`, `ss5fb428 ok 0 failed 1`, received lost 0, too long 0.
+  The bar and the Yeti were off, so those failures are expected.
+- **`.stats` after** (14:33:25): the same, plus `ss8f9540 ok 0 failed 0`. The bar's and the Yeti's counts are unchanged.
+- **Power cycle:** the S3 was still paired after one (Servo-Sensor-board README 8b2c4a4).
+- `.ver` and `.peer list` from that day were not kept.
+
+The S3 needs nothing different from the bridge: jaw.ino runs WIFI_STA on channel 1, sends on WIFI_IF_STA, and its ID
+comes from the STA MAC. **Watch for this when the S3 gets its own pages (phase E):** an access point must stay on
+channel 1 in AP+STA mode, and ESP-NOW must stay on the STA interface. Otherwise the board's hello no longer matches
+its sending MAC, or sends fail with nothing printed. The servo-board session has a proof test planned: with the AP up
+and a phone joined, the box still gets `caps` and sensor events.
