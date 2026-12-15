@@ -8,7 +8,8 @@
 #   ./send.sh bar "env 0.8"            hold excitation, to judge the top end
 #
 # A command of "~<seconds>" sends nothing: it waits and prints what the board says.
-# It keeps ONE connection open, because opening another restarts the board:
+# It keeps ONE connection open, in case opening another restarts the board (see the
+# DTR/RTS note below):
 #
 #   ./send.sh bridge .stats "~20" st .stats
 #
@@ -48,27 +49,33 @@ esac
 [[ $# -gt 0 ]] || { echo "nothing to send" >&2; exit 2; }
 port="/dev/serial/by-id/usb-Espressif_USB_JTAG_serial_debug_unit_${mac}-if00"
 
-# Every command in ONE connection. Each new connection to the bar reboots it —
-# the C3's native USB-JTAG resets the chip on connect — so a second invocation
-# would find the compiled defaults again. Over the radio this does not apply.
+# Every command in ONE connection. A new connection used to reboot the board (the
+# DTR/RTS note below), so a second invocation found the saved values again. Over the
+# radio this does not apply.
 printf -v _args '%q ' "$@"
 ssh -i "$BOX_KEY" "$BOX" "$PY - '$port' $_args" <<'PY'
 import sys, time, serial
 
 port, cmds = sys.argv[1], sys.argv[2:]
-# Set DTR and RTS low BEFORE opening. pyserial asserts them during open(), and
-# on the C3's native USB that pulses the board into a reset — so clearing them
-# afterwards is too late, the reboot has already happened.
+# Open with DTR and RTS both HIGH, which is the state the port is already in, so
+# nothing changes on open. The C3 and S3 native USB-JTAG resets the chip when it
+# sees DTR=0 with RTS=1.
 #
-# This mattered more than it sounds. Every `send.sh bar "set ..."` was resetting
-# the fire to its compiled defaults and then applying one value, so only ever one
-# setting was in force and the live-tuning loop did not actually work.
+# The earlier fix set both LOW before open(). But pyserial drops DTR before RTS, so
+# for a moment the lines read DTR=0/RTS=1, which is that reset. Found by the SFX Box
+# session; confirmed on the rev A S3 in Servo-Sensor-board (742a77d): a RAM-only
+# setting sent by one call was gone in the next call with LOW/LOW, and kept with
+# HIGH/HIGH. NOT YET CHECKED ON THE BAR: `send.sh bar "set breathHz 0.5"`, then
+# `send.sh bar show` in a second call; the value should still be there.
+#
+# Why it matters: every `send.sh bar "set ..."` used to reset the fire to its saved
+# values and then apply one setting, so the live-tuning loop did not work.
 p = serial.Serial()
 p.port = port
 p.baudrate = 115200
 p.timeout = 0.2
-p.dtr = False
-p.rts = False
+p.dtr = True
+p.rts = True
 p.open()
 
 # Let the board finish rebooting BEFORE writing anything.
