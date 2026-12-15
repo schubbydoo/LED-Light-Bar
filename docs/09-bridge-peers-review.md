@@ -353,6 +353,12 @@ jaw.ino phase 0 (Servo-Sensor-board b0952d2). It was the first add through the b
 - **`.stats` after** (14:33:25): the same, plus `ss8f9540 ok 0 failed 0`. The bar's and the Yeti's counts are unchanged.
 - **Power cycle:** the S3 was still paired after one (Servo-Sensor-board README 8b2c4a4).
 - `.ver` and `.peer list` from that day were not kept.
+- **Later, 2026-12-15, at the box's 13:35:46 service restart** (nothing was stopped for it): `.stats` showed
+  `lbb2a828 ok 0 failed 1 | ss5fb428 ok 0 failed 0 | ss8f9540 ok 0 failed 0`, with nothing lost or late on either
+  side, no radio restarts, and the peer list saved. After the box connected, the Yeti (off) gained one failed send.
+  The box checks `.ver` and `.peer list` on every connect and logs only a mismatch. None was logged, so the bridge
+  holds lbb2a828 (entry 0), ss5fb428 and ss8f9540, as the box expects. The raw reply lines aren't kept; they show on
+  Hardware > Radio bridge.
 
 The S3 needs nothing different from the bridge: jaw.ino runs WIFI_STA on channel 1, sends on WIFI_IF_STA, and its ID
 comes from the STA MAC. **Watch for this when the S3 gets its own pages (phase E):** an access point must stay on
